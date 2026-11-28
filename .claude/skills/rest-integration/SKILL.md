@@ -16,5 +16,5 @@ metadata:
 - Normalise upstream data into our own types right away; the rest of the app never sees raw upstream fields.
 - Fixtures: save real responses under `tests/fixtures/<api>/` and use them in tests; no live calls in CI. A nightly non-blocking smoke test catches schema drift.
 - Keep upstream API keys server-side, even "harmless" ones.
-- Respect each provider's terms, attribution and rate limits (see `thecocktaildb`, `open-meteo`).
+- Respect each provider's terms, attribution and rate limits (see `thecocktaildb`).
 - Outbound links to articles are not integrations: link out, don't fetch (D5).

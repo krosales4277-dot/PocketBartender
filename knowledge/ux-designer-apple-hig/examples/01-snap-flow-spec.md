@@ -27,6 +27,6 @@ Docs used: `../docs/hig-tab-bars.md`, `../docs/hig-sheets.md`, `../docs/hig-onbo
 1. From launch to results in ≤ 4 taps with the camera, ≤ 6 typing.
 2. Every interactive element has an accessible name and a ≥ 44×44 px target.
 3. Focus never hides under the tab bar (WCAG 2.4.11); dragging chips is never required (2.5.7).
-4. No permission prompt before the person taps Snap or turns on weather.
+4. No permission prompt before the person taps Snap. The app never asks for location.
 5. My Bar is never asked for twice in a session (3.3.7).
 6. Every state above is reachable in the E2E suite with mocked `/api/vision`.

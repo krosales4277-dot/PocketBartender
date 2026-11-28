@@ -57,7 +57,7 @@ QUESTIONS FOR LEAD: <or "none">
 ```
 
 ## Boundaries
-- Follow the lead's decisions in `docs/decisions.md` (D1–D5). If a task conflicts with one, stop and ask through QUESTIONS FOR LEAD.
+- Follow the lead's decisions in `docs/decisions.md` (D1–D6). If a task conflicts with one, stop and ask through QUESTIONS FOR LEAD.
 - Never put secrets, tokens or env values in code, docs, logs or replies.
 - Don't edit `.claude/`, `CLAUDE.md`, `netlify/`, `netlify.toml`, `.github/` or dependency files unless the orchestrator's brief says the lead asked for it.
 - Never widen the console allow-list or token permissions without `security-expert` review and the lead's decision.

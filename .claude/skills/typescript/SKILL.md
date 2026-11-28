@@ -10,7 +10,7 @@ metadata:
 
 - `strict: true`, `noUncheckedIndexedAccess: true`. No `any`; use `unknown` and narrow.
 - ES modules everywhere. Functions use `.mts`. No `__dirname` in ESM; use `import.meta.url`.
-- Validate every external input with Zod at the boundary (request bodies, API responses from TheCocktailDB/Open-Meteo, Claude tool inputs). Types come from `z.infer`.
+- Validate every external input with Zod at the boundary (request bodies, API responses from TheCocktailDB, Claude tool inputs). Types come from `z.infer`.
 - Shared contracts in `src/shared/contracts/`; never duplicate a type on both sides.
 - Pure functions for logic (scoring, parsing, allow-list checks) so they're easy to unit-test; side effects at the edges.
 - Errors: throw typed errors inside, convert to `{ error: { code, message } }` at the function boundary. Don't swallow errors.

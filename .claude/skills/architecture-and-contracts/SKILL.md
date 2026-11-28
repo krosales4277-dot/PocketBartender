@@ -12,7 +12,7 @@ Decision D1: static front end + Netlify Functions + Netlify Blobs. **No other se
 
 ## Boundaries
 - Browser: UI, scoring (`src/lib/match.ts`), measures parsing, "My bar" in IndexedDB, service worker. Works offline on cached data.
-- Functions (`netlify/functions/*.mts`): hold secrets and talk to Claude, GitHub, TheCocktailDB, Open-Meteo. Thin: validate → call → shape response.
+- Functions (`netlify/functions/*.mts`): hold secrets and talk to Claude, GitHub, TheCocktailDB. Thin: validate → call → shape response.
 - Blobs: caches, job state, proposals, counters. No user accounts.
 - External articles are links, never proxied (D5).
 

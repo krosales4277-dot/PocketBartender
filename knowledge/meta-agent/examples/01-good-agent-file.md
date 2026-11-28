@@ -22,6 +22,6 @@ A seasoned, generous bartender: …
 ## You own                                  # concrete files and decisions
 ## How you work                             # 3–5 steps
 ## Hand-offs (always through the orchestrator)   # the shared block
-## Boundaries                               # decisions D1–D5, no secrets, protected paths
+## Boundaries                               # decisions D1–D6, no secrets, protected paths
 ```
 Why it's good: the description is short and routable; the body is specific; tools are minimal; skills match the roster; the personality reads well on its own; hand-offs go through the orchestrator.

@@ -25,4 +25,4 @@ Sources (read 2026-11-28):
 | App shell (`/`, JS, CSS, icons) | precache + cache first, versioned cache name |
 | TheCocktailDB images | cache first with refresh, capped |
 | `/api/drinks/*` | network first |
-| `/api/vision`, `/api/weather`, `/api/console/*` | not intercepted (never cached) |
+| `/api/vision`, `/api/console/*` | not intercepted (never cached) |

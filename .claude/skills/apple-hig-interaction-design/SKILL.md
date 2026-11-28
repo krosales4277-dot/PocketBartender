@@ -26,7 +26,7 @@ Check Apple's current Human Interface Guidelines (developer.apple.com/design/hum
 ## Content
 - Short, friendly, second person. Alcohol labels and mocktail options always visible (see `responsible-drinking-content`).
 - Outbound article links say they open the publisher's site (D5).
-- Permission prompts (camera, location for weather) only right before use, with a one-line reason.
+- Permission prompts (camera) only right before use, with a one-line reason.
 
 ## Deliverables
 User flows, wireframes with states, microcopy, and acceptance criteria that `qa-engineer` can test. Visual polish comes from Sable.

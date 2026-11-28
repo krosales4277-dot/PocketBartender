@@ -24,7 +24,7 @@ Background: `docs/02-pwa-installability.md`.
 - Precache the app shell with a versioned cache; show "Update available" and activate on next launch.
 - TheCocktailDB images: cache-first/stale-while-revalidate, max ~200 entries.
 - `/api/drinks/*`: network-first, fall back to cache.
-- Never cache `/api/vision`, `/api/weather`, `/api/console/*`, `/api/auth/*`.
+- Never cache `/api/vision`, `/api/console/*`, `/api/auth/*`.
 - Offline page shows favourites and My bar. External article links aren't cached (D5).
 - Keep SW work short: browsers stop idle workers (~30 s).
 

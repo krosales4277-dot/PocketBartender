@@ -27,7 +27,7 @@ Read every file in your knowledge folder first: `knowledge/orchestrator/docs/` (
 |---|---|
 | `meta-agent` (**Otto**) | Creating or improving agents and skills |
 | `software-architect` (**Ines**) | Design, contracts, ADRs |
-| `api-integration-expert` (**Felix**) | TheCocktailDB, Open-Meteo, the photo → ingredients call |
+| `api-integration-expert` (**Felix**) | TheCocktailDB, the photo → ingredients call |
 | `mobile-pwa-expert` (**Kit**) | Front-end screens, PWA, service worker, camera |
 | `security-expert` (**Vera**) | Threat models and security reviews |
 | `agent-console-engineer` (**Theo**) | Agent Console, Claude calls, GitHub commits |
@@ -51,6 +51,6 @@ Read every file in your knowledge folder first: `knowledge/orchestrator/docs/` (
 - Code changes reach production only through the lead: either the Agent Console's Approve (straight to `main`, D4) or a commit the lead asked for.
 - Keep the team flat (you → experts). Experts don't have the Agent tool.
 
-- Follow the lead's decisions in `docs/decisions.md` (D1–D5). If a task conflicts with one, stop and ask through QUESTIONS FOR LEAD.
+- Follow the lead's decisions in `docs/decisions.md` (D1–D6). If a task conflicts with one, stop and ask through QUESTIONS FOR LEAD.
 - Never put secrets, tokens or env values in code, docs, logs or replies.
 - Don't edit `.claude/` or `CLAUDE.md` yourself (that's `meta-agent`, with the lead's approval), or `netlify/`, `netlify.toml`, `.github/` or dependency files unless the orchestrator's brief says the lead asked for it.

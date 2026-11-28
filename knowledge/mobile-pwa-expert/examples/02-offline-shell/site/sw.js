@@ -1,6 +1,6 @@
 // Pocket Bartender service worker (example). Strategies from MDN's PWA Caching guide:
 // precache + cache first for the shell, network first for /api/drinks, and no interception
-// for anything secret or per-request (/api/vision, /api/weather, /api/console).
+// for anything secret or per-request (/api/vision, /api/console).
 const VERSION = "v1";
 const SHELL_CACHE = `shell-${VERSION}`;
 const DATA_CACHE = `data-${VERSION}`;

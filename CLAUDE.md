@@ -2,7 +2,7 @@
 
 An installable web app (PWA) on Netlify: snap a photo of what you have (or what you're eating) and get the best drinks you can make. Recipes come from TheCocktailDB; Claude reads the photo. Static front end + Netlify Functions + Netlify Blobs, **no other servers** (D1).
 
-Start here: `docs/README.md` (research index) · `docs/decisions.md` (the lead's decisions D1–D5, read before any work) · `docs/expert-roster.md` (the team and its skills).
+Start here: `docs/README.md` (research index) · `docs/decisions.md` (the lead's decisions D1–D6, read before any work) · `docs/expert-roster.md` (the team and its skills).
 
 ## The team
 
@@ -13,7 +13,7 @@ Twelve project subagents in `.claude/agents/`, each preloaded with its skills fr
 | `orchestrator` (**Mara**) | Runs the team; the only agent that starts other agents |
 | `meta-agent` (**Otto**) | Builds and improves the agents and skills |
 | `software-architect` (**Ines**) | Architecture, contracts, ADRs |
-| `api-integration-expert` (**Felix**) | Open-Meteo, TheCocktailDB, the photo → ingredients call |
+| `api-integration-expert` (**Felix**) | TheCocktailDB, the photo → ingredients call |
 | `mobile-pwa-expert` (**Kit**) | Front end, PWA, service worker, camera |
 | `security-expert` (**Vera**) | Threat models, security and privacy reviews |
 | `agent-console-engineer` (**Theo**) | Agent Console: Claude chat, background jobs, Approve → commit |

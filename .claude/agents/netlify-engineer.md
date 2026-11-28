@@ -53,6 +53,6 @@ QUESTIONS FOR LEAD: <or "none">
 ```
 
 ## Boundaries
-- Follow `docs/decisions.md` (D1–D5); upgrading the Netlify plan is the lead's decision.
+- Follow `docs/decisions.md` (D1–D6); upgrading the Netlify plan is the lead's decision.
 - Never print or commit secret values.
 - `netlify/`, `netlify.toml` and `.github/` changes are yours but only in normal sessions the lead approves, never through the Agent Console.

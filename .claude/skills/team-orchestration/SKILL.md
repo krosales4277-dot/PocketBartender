@@ -19,7 +19,7 @@ The roster is `docs/expert-roster.md`; decisions are `docs/decisions.md`. Only t
 ## Brief each agent
 Every brief is self-contained (a subagent starts without your conversation):
 - Goal, scope, files or docs to read, what "done" looks like.
-- Constraints that apply (decisions D1–D5, the console path allow-list, no secrets).
+- Constraints that apply (decisions D1–D6, the console path allow-list, no secrets).
 - The output you want back: the hand-off block below.
 
 ## Hand-off block (agents return this)

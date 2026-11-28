@@ -15,6 +15,6 @@ Sources (read 2026-11-28): https://developer.apple.com/design/human-interface-gu
 * "Request permission only when your app clearly needs access." "Avoid requesting permission at launch unless the data or resource is required for your app to function."
 * "Write copy that clearly describes how your app uses the ability, data, or resource you're requesting."
 * Custom pre-permission screens: "Include only one button and make it clear that it opens the system alert." "Never precede the system-provided alert with a custom screen or window that could confuse or mislead people."
-* Location: offer a lightweight way to share location for a specific feature (our optional weather), with a typed-city alternative.
+* Location: no Pocket Bartender feature needs location (weather is out of scope, decision D6), so the app never asks for it.
 
-Pocket Bartender: no camera prompt on launch. The file input with `capture` opens the camera picker only when the person taps **Snap my bar**. Location is requested only when they turn on weather suggestions.
+Pocket Bartender: no camera prompt on launch. The file input with `capture` opens the camera picker only when the person taps **Snap my bar**. Location is never requested.

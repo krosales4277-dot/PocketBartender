@@ -21,10 +21,9 @@ const v = await store.get(key, { type: "json", consistency: "strong" });
 | Store | Keys | Consistency |
 |---|---|---|
 | `cocktaildb` | `filter:i:<name>`, `lookup:<id>`, `catalog:v1` | eventual |
-| `weather` | `wx:<lat2>:<lon2>:<hour>` | eventual |
 | `jobs` | `<jobId>` | strong |
 | `proposals` | `<proposalId>` | strong |
 | `ratelimit` | `<scope>:<id>:<yyyy-mm-dd>` | strong |
 
-- Never store secrets, passwords, photos or precise locations.
+- Never store secrets, passwords, photos or locations.
 - Use `list({ prefix })` for admin views; delete old jobs/proposals after 30 days (scheduled function).

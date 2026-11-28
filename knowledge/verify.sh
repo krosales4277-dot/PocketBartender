@@ -6,9 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 run() { (cd "$(dirname "$1")" && node "$(basename "$1")") || { echo "FAIL $1"; exit 1; }; }
 for f in \
-  api-integration-expert/examples/01-forecast-to-drink-hint.ts \
-  api-integration-expert/examples/02-marine-units-and-directions.ts \
-  api-integration-expert/examples/03-cached-fetch-with-timeout.ts \
+  api-integration-expert/examples/01-cocktaildb-lookup-to-recipe.ts \
+  api-integration-expert/examples/02-cached-fetch-with-timeout.ts \
   mobile-pwa-expert/examples/01-manifest/check-manifest.ts \
   mobile-pwa-expert/examples/02-offline-shell/prove-offline.ts \
   mobile-pwa-expert/examples/03-install-button/prove-install-ui.ts \

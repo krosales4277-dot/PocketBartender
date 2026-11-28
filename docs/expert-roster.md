@@ -12,7 +12,7 @@
 | 1 | `orchestrator` | — | Runs the team: turns goals into a plan, sends each task to the right expert, enforces review and approval gates, and reports progress to the project lead. |
 | 2 | `meta-agent` | — | Builds and improves the agents themselves: writes and tunes the `.claude/agents` files, their prompts and personas, and checks how well they perform. |
 | 3 | `software-architect` | — | Owns the overall design (static front end + Functions + Blobs, no other servers), the module boundaries and data contracts, and records decisions as ADRs. |
-| 4 | `api-integration-expert` | — | Integrates the external data APIs behind Functions: **Open-Meteo** (weather) and TheCocktailDB (recipes), including caching, normalisation, error handling, quotas and terms of use. |
+| 4 | `api-integration-expert` | — | Integrates the external data APIs behind Functions: TheCocktailDB (recipes) and the photo → ingredients Claude call, including caching, normalisation, error handling, quotas and terms of use. |
 | 5 | `mobile-pwa-expert` | — | Builds the installable front end: manifest, service worker, offline mode, the camera and photo-resize flow, and install on iPhone and Android. |
 | 6 | `security-expert` | — | Threat-models and reviews everything: secrets, the console password gate, the GitHub token, the path allow-list, CSP/CSRF, privacy, and rate and cost limits. |
 | 7 | `agent-console-engineer` | — | Builds and runs the Agent Console: the agent list, chat with Claude from Functions, background jobs, and proposals that commit to GitHub only after Approve. |
@@ -20,9 +20,9 @@
 | 9 | `ux-designer-apple-hig` | **Wren** | Designs flows and interactions following Apple's Human Interface Guidelines: snap → confirm → results, navigation, install education, content and accessibility. |
 | 10 | `qa-engineer` | — | Owns quality: the test strategy, unit/contract/E2E/accessibility/security tests, device matrix, release checks and bug triage. |
 | 11 | `netlify-engineer` | — | Owns the platform: Netlify site config, builds and deploys, Functions/Blobs settings, environment variables, headers, rate-limit rules, previews and rollbacks. |
-| 12 | `mixology-expert` *(added)* | — | Owns drink knowledge: ingredient names and synonyms, the "perfect drink" scoring, balance and food (and weather) pairing rules, and responsible-drinking content. |
+| 12 | `mixology-expert` *(added)* | — | Owns drink knowledge: ingredient names and synonyms, the "perfect drink" scoring, balance and food pairing rules, and responsible-drinking content. |
 
-> **Note on Open-Meteo.** The research docs so far don't use weather; recipes come from TheCocktailDB. The required Open-Meteo role is kept and given TheCocktailDB too, so one agent owns all third-party data APIs. Weather can add a "weather-aware" suggestion (refreshing drinks on hot days, warming drinks on cold nights). Open-Meteo's terms limit the **free API to non-commercial use** (under 10,000 calls/day, 5,000/hour, 600/minute) and require **CC BY 4.0 attribution**; a paid API plan is needed for commercial use. It needs the user's location, which is a privacy decision (see `security-expert`, `ux-designer-apple-hig`).
+> **Weather is out of scope (decision D6, 2026-11-28).** The original brief listed an Open-Meteo (weather) role. The lead decided Pocket Bartender is not a weather app, so the `open-meteo` skill (S13) and every weather feature, endpoint, cache and location prompt were removed. `api-integration-expert` keeps TheCocktailDB and the photo → ingredients call.
 
 ## 2. Skills and who shares them
 
@@ -59,9 +59,9 @@ Skill ids are used again in section 3. **Owner** is the agent accountable for th
 | Skill | What it covers | Owner | Also |
 |---|---|---|---|
 | `S12 rest-integration` | HTTP clients in Functions, timeouts, retries/backoff, caching, recorded fixtures, schema drift detection | api-integration-expert | agent-console-engineer, netlify-engineer, qa-engineer |
-| `S13 open-meteo` | Forecast/current-weather queries by latitude/longitude, units and timezone, caching by rounded location, non-commercial free tier and rate limits, CC BY 4.0 attribution, commercial plan if needed | api-integration-expert | mixology-expert (weather → drink rules), software-architect |
+| ~~`S13 open-meteo`~~ | **Removed (D6):** weather is out of scope. The id is not reused. | — | — |
 | `S14 thecocktaildb` | Endpoints, drink-record fields, free key `1` vs Premium (multi-ingredient filter, full lists), image URLs, attribution, "never invent a recipe" | api-integration-expert | mixology-expert, qa-engineer |
-| `S15 mixology-and-pairing` | Ingredient canonical names and synonyms, required vs garnish, balance templates (2:1:1 sour, punch), scoring weights, food and weather pairing | mixology-expert | api-integration-expert, ux-designer-apple-hig |
+| `S15 mixology-and-pairing` | Ingredient canonical names and synonyms, required vs garnish, balance templates (2:1:1 sour, punch), scoring weights, food pairing | mixology-expert | api-integration-expert, ux-designer-apple-hig |
 | `S16 responsible-drinking-content` | Alcohol labelling, mocktail alternatives, age notice, allergen disclaimer, no health claims | mixology-expert | ux-designer-apple-hig, security-expert |
 
 ### Claude and GitHub
@@ -88,8 +88,8 @@ Skill ids are used again in section 3. **Owner** is the agent accountable for th
 |---|---|---|---|
 | `S25 threat-modeling-and-web-security` | Threat models, OWASP risks, CSP, CSRF, cookies, prompt-injection and supply-chain risks, secret scanning | security-expert | agent-console-engineer, netlify-engineer, software-architect, qa-engineer |
 | `S26 auth-and-sessions` | Password hashing (scrypt), HMAC-signed `HttpOnly`/`SameSite=Strict` cookies, lockout, re-auth on Approve | security-expert | agent-console-engineer |
-| `S27 privacy` | Photo handling (process in memory, no storage), location for weather (ask, round coordinates, don't log), privacy notice | security-expert | ux-designer-apple-hig, api-integration-expert |
-| `S28 rate-limits-and-cost-control` | Netlify `config.rateLimit` (2 rules on Free, 5 on Pro), Blobs counters, daily Claude token budget, `max_tokens`, upstream quotas (Open-Meteo, TheCocktailDB) | security-expert | netlify-engineer, agent-console-engineer, api-integration-expert, orchestrator |
+| `S27 privacy` | Photo handling (process in memory, no storage), no location, privacy notice | security-expert | ux-designer-apple-hig, api-integration-expert |
+| `S28 rate-limits-and-cost-control` | Netlify `config.rateLimit` (2 rules on Free, 5 on Pro), Blobs counters, daily Claude token budget, `max_tokens`, upstream quotas (TheCocktailDB) | security-expert | netlify-engineer, agent-console-engineer, api-integration-expert, orchestrator |
 | `S29 automated-testing` | Vitest unit/contract/function tests with mocks and fixtures, Playwright E2E on phone viewports, axe accessibility checks | qa-engineer | mobile-pwa-expert, api-integration-expert, agent-console-engineer, netlify-engineer, mixology-expert |
 | `S30 security-testing` | Allow-list fuzzing, auth/CSRF tests, double-approve and retry idempotency tests, bundle secret grep | qa-engineer | security-expert, agent-console-engineer |
 | `S31 device-and-pwa-testing` | Real-device install and offline checks (iPhone Safari/Chrome, Android Chrome/Samsung), DevTools installability (Lighthouse has no PWA category since v12) | qa-engineer | mobile-pwa-expert |
@@ -102,8 +102,8 @@ Skill ids are used again in section 3. **Owner** is the agent accountable for th
 |---|---|
 | orchestrator | **S01**, S02, S04, S05, S19, S28, S33 |
 | meta-agent | **S02**, **S03**, S01, S04, S17, S19 |
-| software-architect | **S04**, **S05**, S01, S06, S08, S13, S17, S20, S25 |
-| api-integration-expert | **S12**, **S13**, **S14**, S03, S06, S08, S10, S11, S15, S17, S27, S28, S29 |
+| software-architect | **S04**, **S05**, S01, S06, S08, S17, S20, S25 |
+| api-integration-expert | **S12**, **S14**, S03, S06, S08, S10, S11, S15, S17, S27, S28, S29 |
 | mobile-pwa-expert | **S07**, **S20**, S06, S09, S21, S22, S23, S24, S29, S31, S32 |
 | security-expert | **S25**, **S26**, **S27**, **S28**, S04, S05, S08, S09, S11, S16, S17, S18, S19, S30, S33 |
 | agent-console-engineer | **S17**, **S18**, **S19**, S02, S03, S05, S06, S07, S08, S10, S11, S12, S22, S24, S25, S26, S28, S29, S30 |
@@ -111,7 +111,7 @@ Skill ids are used again in section 3. **Owner** is the agent accountable for th
 | ux-designer-apple-hig (Wren) | **S22**, **S24**, S15, S16, S20, S21, S23, S27 |
 | qa-engineer | **S29**, **S30**, **S31**, **S32**, S03, S06, S09, S12, S14, S19, S20, S24, S25, S33 |
 | netlify-engineer | **S08**, **S09**, **S10**, **S11**, **S33**, S04, S05, S06, S12, S18, S20, S25, S28, S29, S32 |
-| mixology-expert | **S15**, **S16**, S03, S06, S13, S14, S29 |
+| mixology-expert | **S15**, **S16**, S03, S06, S14, S29 |
 
 Most-shared skills: **S06 TypeScript** (7 agents), **S24 accessibility** (5), **S17 Claude API** (5), **S29 automated testing** (6). These are the best candidates for shared Claude Code skills (`.claude/skills/`) so every agent works from the same instructions.
 
@@ -133,7 +133,7 @@ Each agent is `.claude/agents/<agent-id>.md` and lists its skills in the `skills
 | S10 | `.claude/skills/netlify-blobs/` | netlify-engineer |
 | S11 | `.claude/skills/env-and-secrets-config/` | netlify-engineer |
 | S12 | `.claude/skills/rest-integration/` | api-integration-expert |
-| S13 | `.claude/skills/open-meteo/` | api-integration-expert |
+| ~~S13~~ | removed (D6) | — |
 | S14 | `.claude/skills/thecocktaildb/` | api-integration-expert |
 | S15 | `.claude/skills/mixology-and-pairing/` | mixology-expert |
 | S16 | `.claude/skills/responsible-drinking-content/` | mixology-expert |
@@ -169,7 +169,7 @@ Only one extra role was added. The others are covered by existing agents:
 | DevOps / release engineer | Not added: no servers to run | `netlify-engineer` |
 | Backend engineer | Not added: Functions are thin and split by domain | `api-integration-expert`, `agent-console-engineer`, `netlify-engineer` |
 | Prompt / ML engineer | Not added | `meta-agent` (agent prompts), `api-integration-expert` (vision prompt), shared S03 evals |
-| Privacy / legal | Not added, but the lead should check API terms (TheCocktailDB Premium, Open-Meteo non-commercial) before launch | `security-expert` (S27), `orchestrator` escalates |
+| Privacy / legal | Not added, but the lead should check API terms (TheCocktailDB Premium) before launch | `security-expert` (S27), `orchestrator` escalates |
 | Product manager | Not added: you are the lead | `orchestrator` |
 | Technical writer | Not added | `software-architect` owns S04; all agents document their work |
 
@@ -183,11 +183,10 @@ Only one extra role was added. The others are covered by existing agents:
   * Any new or changed agent file: `meta-agent`, with the lead's approval.
 * **Agent Console guardrails apply to every agent:** agents propose, the human approves. Agents cannot edit `netlify/`, `netlify.toml`, `.github/`, `.claude/` or dependency files through the console; those changes go through a normal human-reviewed PR (see [04-agent-console.md](04-agent-console.md)).
 * **Personas and models:** every agent has a first name, a personality and a model; see [agent-brains.md](agent-brains.md). Sable and Wren were named by the lead.
-* **Decisions:** all agents follow [decisions.md](decisions.md) (D1–D5).
+* **Decisions:** all agents follow [decisions.md](decisions.md) (D1–D6).
 * **Knowledge:** every agent has `knowledge/<agent-id>/docs/` (notes from the official documentation, with sources) and `knowledge/<agent-id>/examples/` (worked examples that run). Each agent file's **Before you answer** section tells it to read that folder first and prefer it over memory. See [../knowledge/README.md](../knowledge/README.md).
 
 ## Sources
 
 * Research docs in this folder: [README.md](README.md) and files 01–05.
 * Claude Code subagents (file format and fields) — https://code.claude.com/docs/en/sub-agents
-* Open-Meteo Terms of Use (non-commercial free tier, call limits, CC BY 4.0, paid API plans) — https://open-meteo.com/en/terms ; API docs — https://open-meteo.com/en/docs

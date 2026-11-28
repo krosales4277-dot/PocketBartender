@@ -2,6 +2,22 @@
 
 Decisions made by the project lead. Newest first. Each entry says what was decided, what it changes, and where the details live.
 
+## 2026-11-28 — Scope
+
+### D6. Weather is out of scope: no Open-Meteo, no location
+
+* **Decision (as given):** "You should not be doing anything with weather, this is not a weather app." and "yes, remove weather everywhere and drop open-meteo from the environment".
+* **What this closes:** the open question "Open-Meteo: whether weather-aware suggestions are in scope". Answer: **no**.
+* **What was removed (2026-11-28):**
+  * the `open-meteo` skill (roster id S13, not reused) and its place in every agent's `skills:` list;
+  * Open-Meteo from Felix's (`api-integration-expert`) role, the roster, `CLAUDE.md` and the orchestrator's team table;
+  * the weather bonus in the pairing rules, the `/api/weather` function, the `weather` Blobs store and the Open-Meteo quota rules;
+  * all location handling, which existed only for weather: no location prompt, no coordinates, `Permissions-Policy: geolocation=()` everywhere;
+  * Open-Meteo knowledge notes, fixtures and examples (`knowledge/api-integration-expert/`), the weather ADR example (`knowledge/software-architect/`) and the location microcopy (`knowledge/ux-designer-apple-hig/`).
+* **The cloud environment** no longer allows `api.open-meteo.com` (changed by the lead's main session).
+* **Not affected:** food pairing from a photo of what you're eating stays (it uses the photo, not the weather).
+* **Owners:** `api-integration-expert` and `mixology-expert` (no weather in data or scoring), `security-expert` (no location in privacy rules), `meta-agent` (agents and skills).
+
 ## 2026-11-28 — Open questions from the research, round 2
 
 ### D5. No proxy for external articles: link out instead
@@ -45,6 +61,5 @@ Decisions made by the project lead. Newest first. Each entry says what was decid
 ## Still open
 
 * Whether to use a cheaper Claude model for the high-volume photo step (measure on a labelled photo set first).
-* Age-notice wording and the privacy notice for photos (and location, if weather is used).
+* Age-notice wording and the privacy notice for photos.
 * When to buy TheCocktailDB's Premium key (required before public launch or any app-store release).
-* Open-Meteo: whether weather-aware suggestions are in scope (the free API is non-commercial only).

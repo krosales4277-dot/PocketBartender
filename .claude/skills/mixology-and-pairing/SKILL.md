@@ -1,6 +1,6 @@
 ---
 name: mixology-and-pairing
-description: "Drink knowledge for ranking suggestions in Pocket Bartender: ingredient canonical names and synonyms, required vs garnish, balance templates, the scoring formula, and food and weather pairing rules. Use when changing matching, scoring or pairing."
+description: "Drink knowledge for ranking suggestions in Pocket Bartender: ingredient canonical names and synonyms, required vs garnish, balance templates, the scoring formula, and food pairing rules. Use when changing matching, scoring or pairing."
 metadata:
   roster-id: S15
   owner: mixology-expert
@@ -29,9 +29,6 @@ Optional: garnishes (cherry, olive, mint sprig, peel/twist, nutmeg, cinnamon sti
 
 ## Food pairing
 Match intensity first; then complement or contrast. Fatty/fried → acidic or bubbly. Spicy → lower alcohol, a little sweet, citrus. Bold/smoky → spirit-forward. Delicate → light and bright. Dessert → drink at least as sweet, or coffee/cream.
-
-## Weather (optional, see `open-meteo`)
-Hot → long, iced, citrusy, lower ABV. Cold → warm or spirit-forward. Weather is a small bonus, never a filter.
 
 ## Articles
 Technique links (e.g. National Bartending's drink-making articles) are outbound links only (D5). Keep the list in `src/content/articles.ts` and check links work each release.

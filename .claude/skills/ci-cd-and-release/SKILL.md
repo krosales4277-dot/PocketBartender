@@ -20,6 +20,6 @@ npx lhci autorun         # performance budgets
 ```
 - A failing step fails the deploy. Never skip or disable a test to get green.
 - Deploys: push to `main` → production (including console Approve commits, D4). Branches/PRs → Deploy Previews.
-- Release checklist: CI green; `security-testing` and `device-and-pwa-testing` done; privacy notice and attributions present (TheCocktailDB; Open-Meteo if used); Free-plan usage OK; `docs/decisions.md` current.
+- Release checklist: CI green; `security-testing` and `device-and-pwa-testing` done; privacy notice and attributions present (TheCocktailDB); Free-plan usage OK; `docs/decisions.md` current.
 - Rollback: Netlify Deploys → last good deploy → Publish; then a revert commit on `main`. Write what happened in `docs/qa/incidents.md`.
 - Tag releases `vYYYY.MM.DD` in Git for traceability.

@@ -16,7 +16,7 @@ Background: `docs/04-agent-console.md` §7.
 | Anthropic key / Claude spend | Public `/api/vision` abuse; console misuse | Netlify rate-limit rule on vision; console password; daily Blobs budget; bounded `max_tokens` |
 | GitHub token / repo | Stolen session approves malicious code; prompt-injected agent writes backdoor | Password gate, SameSite=Strict cookie, Origin + custom header, diff review, server allow-list (no functions/config/CI/.claude/deps), content flags, Contents-only token |
 | Secrets in general | Leak to bundle/logs | Functions-scope env only; CI grep of `dist/`; no env in logs or agent output |
-| Users' photos/location | Retention, logging | Process in memory; never store; round coordinates |
+| Users' photos | Retention, logging | Process in memory; never store or log |
 
 ## Web hardening checklist
 - CSP `default-src 'self'; connect-src 'self'; img-src 'self' https://www.thecocktaildb.com data: blob:; frame-ancestors 'none'; base-uri 'self'`.

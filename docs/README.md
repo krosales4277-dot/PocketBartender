@@ -13,8 +13,8 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 | 3 | [03-architecture-netlify.md](03-architecture-netlify.md) | Static site + Functions architecture; Netlify limits; repo layout; `netlify.toml`/`_headers`; env vars; Blobs; Claude API usage and a vision example |
 | 4 | [04-agent-console.md](04-agent-console.md) | Listing agents, chat, propose → approve → commit → redeploy; password gate; fine-grained GitHub token; path allow-list; rate limits; long jobs within 60 s / 15 min limits |
 | 5 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test pyramid, key cases, security tests, WCAG 2.2 AA checklist, CI outline |
-| — | [decisions.md](decisions.md) | The lead's decisions (D1–D5) and what is still open |
-| — | [expert-roster.md](expert-roster.md) | The 12 agents, their 33 skills, and who shares each skill |
+| — | [decisions.md](decisions.md) | The lead's decisions (D1–D6) and what is still open |
+| — | [expert-roster.md](expert-roster.md) | The 12 agents, their 32 skills, and who shares each skill |
 | — | [agent-brains.md](agent-brains.md) | Each agent's model (opus / sonnet / haiku) and why, first name, personality and knowledge folder |
 | — | [../knowledge/README.md](../knowledge/README.md) | Each agent's own knowledge: official-doc notes with sources, and worked examples that run (`knowledge/verify.sh`) |
 
