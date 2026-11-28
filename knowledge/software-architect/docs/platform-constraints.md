@@ -10,6 +10,6 @@ Sources (read 2026-11-28): https://docs.netlify.com/build/functions/configuratio
 | Buffered payload | 6 MB | Photos resized on device (≤ 1568 px JPEG) |
 | Env vars | ≤ 4 KB total for functions (Lambda mode); change needs redeploy | Few, short secrets |
 | `_headers` | Static files only, **not** function responses | Functions set their own headers |
-| Rate-limit rules | 2 on Free plan (D3) | `/api/vision` and `/api/console/login` only |
+| Rate-limit rules | 2 on Free plan (D3) | `/api/vision` + one more: `/api/console/login` is gone (D7); proposed `/api/drinks/*` |
 | Blobs | eventual (≤ 60 s) by default; strong on request | Strong for jobs/proposals/counters |
-| Decision D1 | static + Functions + Blobs, no other servers | No databases, queues or VMs |
+| Decision D1 (changed by D7) | static + Functions + Blobs, no servers of our own; Supabase Auth + `profiles` is the one external auth/DB service | No other databases, queues or VMs; every function checks the Supabase token + role |

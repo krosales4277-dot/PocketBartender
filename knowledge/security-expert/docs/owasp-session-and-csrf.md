@@ -1,5 +1,7 @@
 # OWASP Session Management and CSRF Prevention (notes)
 
+> **Superseded for Pocket Bartender by D7 (2026-11-28):** the console password gate is not built any more. Sign-in is Supabase Auth and console access is the `super_admin` role (see `../../supabase-auth-engineer/` and `docs/06-auth-and-roles.md`). Kept as general reference.
+
 Sources (read 2026-11-28):
 * https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 * https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html

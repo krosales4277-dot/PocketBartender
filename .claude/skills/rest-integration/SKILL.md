@@ -8,7 +8,7 @@ metadata:
 
 # REST integration
 
-- Call external APIs **only from functions**; the browser only calls `/api/*` (CSP `connect-src 'self'`).
+- Call external APIs **only from functions**; the browser only calls `/api/*` and our Supabase project for sign-in (CSP `connect-src`, D7).
 - Every `fetch`: `signal: AbortSignal.timeout(8000)`, explicit `Accept`, a generic `User-Agent` like `PocketBartender/1.0` (no personal data).
 - Retries: at most 2, only for network errors, 429 and 5xx, with jittered backoff; respect `Retry-After`. Never retry 4xx.
 - Validate every response with Zod. Unknown shape → log a short warning, return a 502 with a generic message.

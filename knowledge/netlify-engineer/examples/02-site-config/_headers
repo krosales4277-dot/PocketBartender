@@ -1,6 +1,6 @@
 # Lives in the publish directory (dist/). Applies to static files only, NOT to function responses.
 /*
-  Content-Security-Policy: default-src 'self'; img-src 'self' https://www.thecocktaildb.com data: blob:; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' https://www.thecocktaildb.com data: blob:; connect-src 'self' https://YOUR-PROJECT-REF.supabase.co; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
   Permissions-Policy: camera=(self), microphone=(), geolocation=()

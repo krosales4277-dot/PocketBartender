@@ -1,3 +1,4 @@
+// Superseded for Pocket Bartender by D7 (2026-11-28): the console password gate is not built any more. Sign-in is Supabase Auth and console access is the `super_admin` role (see `knowledge/supabase-auth-engineer/` and `docs/06-auth-and-roles.md`). Kept as general reference. The CSRF checks (csrfOk) still apply to console requests.
 // Example 2: stateless signed session cookie (__Host- prefix) + CSRF checks for the console.
 // Docs: ../docs/owasp-session-and-csrf.md
 // Run: node 02-session-cookie-and-csrf.ts

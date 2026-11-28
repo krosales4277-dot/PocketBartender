@@ -22,8 +22,8 @@ export function check(endpoints: Endpoint[]): string[] {
 
 const design: Endpoint[] = [
   { path: "/api/vision", kind: "sync", p95Seconds: 8, maxRequestKB: 600, maxResponseKB: 4, rateLimitRule: true, public: true, costsMoney: true },
-  { path: "/api/console/login", kind: "sync", p95Seconds: 1, maxRequestKB: 1, maxResponseKB: 1, rateLimitRule: true, public: true, costsMoney: false },
-  { path: "/api/drinks/candidates", kind: "sync", p95Seconds: 2, maxRequestKB: 4, maxResponseKB: 200, rateLimitRule: false, public: true, costsMoney: false },
+  // D7: /api/console/login is gone (sign-in is at Supabase); rule 2 is proposed for drinks. "public" = any signed-up account.
+  { path: "/api/drinks/candidates", kind: "sync", p95Seconds: 2, maxRequestKB: 4, maxResponseKB: 200, rateLimitRule: true, public: true, costsMoney: false },
   { path: "/api/console/chat", kind: "stream", p95Seconds: 45, maxRequestKB: 400, maxResponseKB: 200, rateLimitRule: false, public: false, costsMoney: true },
   { path: "/.netlify/functions/agent-run-background", kind: "background", p95Seconds: 600, maxRequestKB: 1, maxResponseKB: 0, rateLimitRule: false, public: false, costsMoney: true },
 ];

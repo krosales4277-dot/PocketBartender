@@ -19,7 +19,7 @@ The roster is `docs/expert-roster.md`; decisions are `docs/decisions.md`. Only t
 ## Brief each agent
 Every brief is self-contained (a subagent starts without your conversation):
 - Goal, scope, files or docs to read, what "done" looks like.
-- Constraints that apply (decisions D1–D6, the console path allow-list, no secrets).
+- Constraints that apply (decisions D1–D7, the console path allow-list, no secrets).
 - The output you want back: the hand-off block below.
 
 ## Hand-off block (agents return this)
@@ -34,6 +34,7 @@ Route each HANDOFF line as a new brief. Batch QUESTIONS FOR LEAD and ask the lea
 
 ## Required reviews
 - Functions, headers, env vars, auth, allow-list, tokens: `security-expert`.
+- Sign-in, sessions, roles, RLS or SQL: `supabase-auth-engineer` builds or reviews, then `security-expert`.
 - UI: `ui-designer-apple-liquid-glass` (Sable) and `ux-designer-apple-hig` (Wren).
 - Drink scoring or drink content: `mixology-expert`.
 - Agent or skill files: `meta-agent`, then the lead.

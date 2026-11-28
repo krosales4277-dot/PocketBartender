@@ -29,6 +29,6 @@ export const config: Config = { path: "/api/thing", method: ["GET"] };
 
 - Streaming: return `new Response(readableStream, { headers: { "content-type": "text/event-stream" } })`. Stop work at ~50 s and tell the client to continue.
 - Background: `export const config = { background: true }`. Retried after 1 min and 2 min on error → make it idempotent (check job state first, use `onlyIfNew`).
-- Rate limits: `config.rateLimit = { windowLimit, windowSize (≤180 s), aggregateBy: ["ip","domain"], action: "rate_limit" }`. Free plan = 2 rules total, used by `vision` and `auth-login` only (D3).
-- Every function: validate input with Zod, set timeouts on outbound `fetch` (AbortSignal.timeout), return generic errors.
+- Rate limits: `config.rateLimit = { windowLimit, windowSize (≤180 s), aggregateBy: ["ip","domain"], action: "rate_limit" }`. Free plan = 2 rules total: `vision`, and (proposed, D7) `drinks`. `auth-login` no longer exists.
+- Every function: first `authorize(req)` (Supabase token + role, skill `supabase-jwt-in-functions`, D7); validate input with Zod, set timeouts on outbound `fetch` (AbortSignal.timeout), return generic errors.
 - **`_headers` do not apply to function responses** (Netlify docs): set `content-type`, `cache-control: no-store` (for private data) and `x-content-type-options: nosniff` in the function itself. Example: `knowledge/netlify-engineer/examples/01-function-with-config.ts`.

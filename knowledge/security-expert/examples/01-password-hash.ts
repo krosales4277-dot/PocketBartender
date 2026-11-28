@@ -1,3 +1,4 @@
+// Superseded for Pocket Bartender by D7 (2026-11-28): the console password gate is not built any more. Sign-in is Supabase Auth and console access is the `super_admin` role (see `knowledge/supabase-auth-engineer/` and `docs/06-auth-and-roles.md`). Kept as general reference.
 // Example 1: hash and verify the console password with scrypt at OWASP's minimum parameters
 // (N=2^17, r=8, p=1). Docs: ../docs/owasp-password-storage.md
 // Run: node 01-password-hash.ts

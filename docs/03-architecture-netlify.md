@@ -13,7 +13,7 @@
  │  - scoring (pure TS)    │           ├──────────────────────────────┤
  │  - service worker cache │  /api/*   │ Netlify Functions (Node 24)  │   ┌──────────────────────┐
  │                         │──────────▶│  drinks     (CocktailDB      │──▶│ thecocktaildb.com    │
- │  /console (password)    │           │              proxy + cache)  │   └──────────────────────┘
+ │  /console (super_admin) │           │              proxy + cache)  │   └──────────────────────┘
  └─────────────────────────┘           │  vision     (photo→JSON)     │──▶┌──────────────────────┐
                                        │  console-*  (agents, chat,   │   │ api.anthropic.com    │
                                        │              proposals)      │──▶└──────────────────────┘
@@ -25,11 +25,14 @@
                                        └──────────────────────────────┘   new Netlify build/deploy
 ```
 
+> **D7 (2026-11-28):** the PWA also talks to our Supabase project (sign-in, Google, the `profiles` table), and every function checks the Supabase access token and role. Updated picture: `06-auth-and-roles.md` §2.
+
 Principles:
 
 1. **Static first.** Everything that can run on the phone does (UI, scoring, My bar, offline). Functions exist only to hold secrets, cache, and talk to Claude/GitHub.
 2. **No secret ever reaches the browser.** Keys live in Netlify environment variables scoped to **Functions** (see section 4).
 3. **Every function is short.** Synchronous work fits in 60 s; anything longer is a background job (see `04-agent-console.md`).
+4. **Every function checks who is calling (D7).** First line of every handler: verify the Supabase access token and read the caller's role from `profiles` (`06-auth-and-roles.md` §5). Only the Supabase URL and publishable key are used.
 
 ## 2. Netlify limits that shape the design
 
@@ -66,14 +69,13 @@ Rate limiting (code-based `config.rateLimit`): `windowLimit`, `windowSize` (seco
 ├─ netlify/functions/
 │  ├─ drinks.mts                    # GET  /api/drinks/*          CocktailDB proxy + Blobs cache
 │  ├─ vision.mts                    # POST /api/vision            photo → ingredients / dish JSON
-│  ├─ auth-login.mts                # POST /api/console/login
 │  ├─ console-agents.mts            # GET  /api/console/agents
 │  ├─ console-chat.mts              # POST /api/console/chat      streaming, < 60 s
 │  ├─ console-jobs.mts              # POST/GET /api/console/jobs  create + poll long jobs
 │  ├─ agent-run-background.mts      # background, ≤ 15 min
 │  ├─ console-proposals.mts         # GET/POST proposals, approve/reject
 │  ├─ catalog-refresh.mts           # scheduled weekly CocktailDB catalogue cache (optional)
-│  └─ _shared/                      # auth, allowlist, github, claude, blobs helpers
+│  └─ _shared/                      # auth (Supabase token + role, D7), allowlist, github, claude, blobs helpers
 ├─ .claude/agents/*.md              # the agent team (read by console-agents via included_files)
 ├─ docs/                            # this research
 ├─ tests/                           # unit, function, e2e
@@ -102,7 +104,7 @@ Rate limiting (code-based `config.rateLimit`): `windowLimit`, `windowSize` (seco
 
 ```
 /*
-  Content-Security-Policy: default-src 'self'; img-src 'self' https://www.thecocktaildb.com data: blob:; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' https://www.thecocktaildb.com data: blob:; connect-src 'self' https://<project-ref>.supabase.co; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
   Permissions-Policy: camera=(self), microphone=(), geolocation=()
@@ -114,7 +116,7 @@ Rate limiting (code-based `config.rateLimit`): `windowLimit`, `windowSize` (seco
   X-Robots-Tag: noindex
 ```
 
-Netlify applies `_headers` only to static files, **not** to function responses, so every function sets its own `content-type`, `cache-control` and `x-content-type-options` (see `knowledge/netlify-engineer/`). `connect-src 'self'` is deliberate: the browser only ever talks to our own `/api/*`; Anthropic, GitHub and (with a premium key) TheCocktailDB are reached server-side.
+Netlify applies `_headers` only to static files, **not** to function responses, so every function sets its own `content-type`, `cache-control` and `x-content-type-options` (see `knowledge/netlify-engineer/`). `connect-src` is deliberately narrow: the browser talks to our own `/api/*` and, since D7, to **our own Supabase project's exact origin** (sign-in); never a wildcard. Anthropic, GitHub and (with a premium key) TheCocktailDB are reached server-side.
 
 ## 4. Environment variables
 
@@ -126,13 +128,13 @@ Set in Netlify UI/CLI/API, scope **Functions** only, and mark **"Contains secret
 | `GITHUB_TOKEN` | console-proposals (approve) | Fine-grained PAT, this repo only, Contents R/W (see 04) |
 | `GITHUB_REPO` | same | `krosales4277-dot/PocketBartender` (not secret) |
 | `GITHUB_BRANCH` | same | `main` |
-| `CONSOLE_PASSWORD_HASH` | auth-login | scrypt hash, never the plain password |
-| `SESSION_SECRET` | all console functions | HMAC key for the session cookie (≥ 32 random bytes) |
+| `SUPABASE_URL` | browser client (as `VITE_SUPABASE_URL`) and every function | Project URL. Not secret. Scope: Builds + Functions (D7) |
+| `SUPABASE_PUBLISHABLE_KEY` | browser client (as `VITE_SUPABASE_PUBLISHABLE_KEY`) and every function | Publishable key, public by design. **Never** a secret/service-role key (D7) |
 | `INTERNAL_JOB_SECRET` | console-jobs → agent-run-background | Stops outsiders from invoking the background function |
 | `COCKTAILDB_API_KEY` | drinks | `1` in dev; premium key in production |
 | `DAILY_TOKEN_BUDGET` | console-chat, background | Cost guardrail |
 
-Never prefix a secret with a bundler's public prefix (e.g. `VITE_…`) — those are inlined into client JS **(inference, Vite behaviour)**. CI should grep the built `dist/` for `sk-ant-` and `github_pat_` and fail the build if found.
+`CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` were removed by D7. Never prefix a secret with a bundler's public prefix (e.g. `VITE_…`) — those are inlined into client JS **(inference, Vite behaviour)**. CI should grep the built `dist/` for `sk-ant-` and `github_pat_` and fail the build if found, plus `sb_secret_` and `service_role` since D7.
 
 ## 5. Function patterns
 
@@ -144,6 +146,7 @@ import type { Context, Config } from "@netlify/functions";
 import { getStore } from "@netlify/blobs";
 
 export default async (req: Request, context: Context) => {
+  // D7: every function starts with the shared guard: await authorize(req, env, deps) (06-auth-and-roles.md §5)
   const url = new URL(req.url);
   const id = url.searchParams.get("id");
   if (!id || !/^\d{1,7}$/.test(id)) return new Response("bad id", { status: 400 });
@@ -209,6 +212,7 @@ const Ingredients = z.object({
 const client = new Anthropic();
 
 export default async (req: Request) => {
+  // D7: await authorize(req, env, deps) first (user or super_admin)
   const { imageBase64, mediaType } = await req.json(); // client already resized to ≤1568 px JPEG
   const res = await client.messages.parse({
     model: "claude-opus-5-5",

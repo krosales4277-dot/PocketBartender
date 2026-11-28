@@ -14,7 +14,7 @@ npm ci
 npm run lint && npm run typecheck
 npm run test             # unit + contract + function
 npm run build
-npm run check:secrets    # grep dist/ for sk-ant-, github_pat_, ghp_
+npm run check:secrets    # grep dist/ for sk-ant-, github_pat_, ghp_, sb_secret_, service_role
 npx playwright test      # e2e + axe (PRs / Deploy Previews)
 npx lhci autorun         # performance budgets
 ```

@@ -20,7 +20,7 @@ Background: `docs/05-testing-and-accessibility.md` §3.
 - Live regions (`aria-live="polite"`) for results counts, analysis progress and streaming chat (announce in chunks, not tokens).
 - Gestures have tap alternatives (2.5.7). Respect `prefers-reduced-motion`.
 - Text zoom to 200% without horizontal scroll; support Dynamic Type-like scaling via rem units.
-- Console login allows paste and password managers, no puzzles (3.3.8).
+- Sign-in, create account and reset allow paste and password managers, offer Continue with Google, no puzzles (3.3.8, D7).
 - Consistent help location (3.2.6); no redundant entry (3.3.7).
 - Diffs in the console readable as text (+/− markers), not colour only.
 

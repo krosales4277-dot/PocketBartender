@@ -17,7 +17,11 @@ export function parseHeaders(text: string): Map<string, Map<string, string>> {
 const rules = parseHeaders(readFileSync(new URL("./_headers", import.meta.url), "utf8"));
 const all = rules.get("/*")!;
 const csp = Object.fromEntries(all.get("content-security-policy")!.split(";").map(d => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
-assert.deepEqual(csp["connect-src"], ["'self'"], "browser talks only to our own /api");
+// D7: our /api plus exactly one Supabase project origin (placeholder here), never a wildcard.
+assert.equal(csp["connect-src"][0], "'self'", "browser talks to our own /api");
+assert.equal(csp["connect-src"].length, 2, "plus exactly one other origin: our Supabase project");
+assert.match(csp["connect-src"][1], /^https:\/\/[a-zA-Z0-9-]+\.supabase\.co$/, "exact Supabase project origin");
+assert.ok(!csp["connect-src"].some((s: string) => s.includes("*")), "no wildcard origins");
 assert.deepEqual(csp["frame-ancestors"], ["'none'"]);
 assert.ok(csp["img-src"].includes("https://www.thecocktaildb.com"));
 assert.ok(!csp["script-src"].includes("'unsafe-inline'"), "no inline scripts");

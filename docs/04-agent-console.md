@@ -4,7 +4,7 @@
 
 ## 1. What it does
 
-A password-protected page at `/console` inside the deployed PWA:
+A page at `/console` inside the deployed PWA, open only to signed-in accounts with the `super_admin` role (D7; it was a password-protected page before):
 
 1. **Lists every agent** in `.claude/agents/*.md` with **name, model and personality**.
 2. **Chat** with any agent. The browser talks only to our functions; the function calls the Claude API with the agent's system prompt and model. The Anthropic key is a Netlify env var.
@@ -56,19 +56,19 @@ How the function gets the files: `netlify.toml` → `[functions] included_files 
 
 | Route | Function | Kind | Auth |
 |---|---|---|---|
-| `POST /api/console/login` | `auth-login` | sync | password → session cookie |
-| `POST /api/console/logout` | `auth-login` | sync | session |
-| `GET /api/console/agents` | `console-agents` | sync | session |
-| `POST /api/console/chat` | `console-chat` | **streaming**, ≤ 60 s | session + CSRF |
-| `POST /api/console/jobs` / `GET /api/console/jobs/:id` | `console-jobs` | sync | session + CSRF |
-| (internal) `/.netlify/functions/agent-run-background` | background, ≤ 15 min | internal secret header |
-| `GET /api/console/proposals[/:id]` | `console-proposals` | sync | session |
-| `POST /api/console/proposals/:id/approve` / `reject` | `console-proposals` | sync | session + CSRF + re-auth (optional) |
+| `GET /api/console/agents` | `console-agents` | sync | super_admin |
+| `POST /api/console/chat` | `console-chat` | **streaming**, ≤ 60 s | super_admin + request checks |
+| `POST /api/console/jobs` / `GET /api/console/jobs/:id` | `console-jobs` | sync | super_admin + request checks |
+| (internal) `/.netlify/functions/agent-run-background` | background, ≤ 15 min | internal secret header + forwarded super_admin token, re-checked |
+| `GET /api/console/proposals[/:id]` | `console-proposals` | sync | super_admin |
+| `POST /api/console/proposals/:id/approve` / `reject` | `console-proposals` | sync | super_admin + request checks + sign-in ≤ 5 min |
+
+**Auth (D7):** "super_admin" = a valid Supabase access token in `Authorization: Bearer`, verified against the project JWKS, and `profiles.role = 'super_admin'` read on that request. "Request checks" = `Sec-Fetch-Site: same-origin` (when sent), `Origin` = site, `x-pb-console: 1`. Sign-in happens at Supabase; there is no `/api/console/login` any more. Details: `06-auth-and-roles.md`.
 
 ## 4. Chat flow (short turns, streamed)
 
 1. Browser `POST /api/console/chat` `{ agent, messages }` (history kept in the browser, trimmed to a token budget).
-2. Function verifies session, rate limit, daily budget; loads the agent; calls `client.messages.stream({ model, system: [{ type:"text", text: agentPrompt + CONSOLE_RULES, cache_control:{type:"ephemeral"} }], messages, tools: [proposeChangeTool, readFileTool], output_config:{ effort: agent.effort ?? "medium" }, max_tokens })`.
+2. Function verifies the token and `super_admin` role (D7), Blobs counters, daily budget; loads the agent; calls `client.messages.stream({ model, system: [{ type:"text", text: agentPrompt + CONSOLE_RULES, cache_control:{type:"ephemeral"} }], messages, tools: [proposeChangeTool, readFileTool], output_config:{ effort: agent.effort ?? "medium" }, max_tokens })`.
 3. Function re-emits a **simplified SSE stream** to the browser: `text` deltas, `tool` events ("reading src/lib/match.ts…", "proposal #a1b2 created"), `done`, `error`.
 4. Tools run **inside the function** (Claude API client tools):
    * `read_file(path)` — GitHub "Get repository content" at `main`, only for allow-listed **read** paths, ≤ 1 MB (larger files need the raw media type; we refuse instead).
@@ -88,10 +88,12 @@ Pattern **(inference)**:
 Browser ──POST /api/console/jobs {agent, task}──▶ console-jobs
                                                    ├─ jobId = uuid; jobs.setJSON(jobId, {status:"queued", events:[]}, onlyIfNew)
                                                    ├─ fetch(origin + "/.netlify/functions/agent-run-background",
-                                                   │        {headers:{"x-internal": INTERNAL_JOB_SECRET}, body:{jobId}})
+                                                   │        {headers:{"x-internal": INTERNAL_JOB_SECRET,
+                                                   │                  authorization: <caller's Bearer token>}, body:{jobId}})  (D7)
                                                    └─ return {jobId}
 agent-run-background (≤15 min)
-   ├─ verify x-internal; load job (strong consistency); if status != "queued" → exit  (idempotent on retries)
+   ├─ verify x-internal; re-check the forwarded token + super_admin and sub === job.requestedBy (D7)
+   ├─ load job (strong consistency); if status != "queued" → exit  (idempotent on retries)
    ├─ status = "running"; tool loop with Claude, appending progress events to the job blob
    ├─ stop at ~13 min or a token budget; status = "needs_continue" with a summary checkpoint
    └─ status = "done" with proposalIds | "error" with message
@@ -119,7 +121,7 @@ UI shows a unified diff per file (computed in the browser against the base conte
 
 On **Approve** the function (never the browser) does:
 
-1. Re-check session, CSRF and proposal `status === "pending"`; set `status:"approving"` with `onlyIfMatch` on the ETag (no double-commit).
+1. Re-check the request checks, the token, `super_admin` and a sign-in ≤ 5 minutes old (D7, `06-auth-and-roles.md` §7), and proposal `status === "pending"`; set `status:"approving"` with `onlyIfMatch` on the ETag (no double-commit).
 2. **Re-validate every path against the allow-list** and re-run the content checks (section 7). Never trust what was checked at proposal time.
 3. Check `main` hasn't moved under the touched files (compare `baseBlobSha` with current); if it has, mark `conflict` and ask the agent to rebase the proposal.
 4. Commit:
@@ -139,15 +141,20 @@ On **Approve** the function (never the browser) does:
 
 | Threat | Control |
 |---|---|
-| Stranger uses the console (burns Claude credits, pushes code) | Password gate + session cookie on **every** console function, rate limits, daily budget |
-| Secret leaks to the browser | Keys only in function-scoped env vars; CSP `connect-src 'self'`; CI grep of `dist/` |
+| Stranger or ordinary user uses the console (burns Claude credits, pushes code) | Supabase token + `super_admin` role read from `profiles` on **every** console function (D7), Blobs counters, daily budget |
+| Secret leaks to the browser | Keys only in function-scoped env vars; CSP `connect-src` = self + our exact Supabase origin; CI grep of `dist/` (incl. `sb_secret_`, `service_role`) |
 | Agent (or prompt injection in a file it read) writes malicious code | Human approval with a visible diff; path allow-list; agents can't touch functions, config, CI, agent files, deps |
 | Approved code exfiltrates secrets at runtime | Functions code is **not** agent-editable; front-end code can't see secrets anyway |
 | Token over-privilege | Fine-grained PAT: one repo, Contents only, short expiry |
-| CSRF / clickjacking on Approve | `SameSite=Strict` cookie, Origin check, custom header, `frame-ancestors 'none'` |
+| CSRF / clickjacking on Approve | Bearer token (not a cookie), `Sec-Fetch-Site` + Origin check, custom header, `frame-ancestors 'none'` |
+| Stolen session approves code (D7) | Approve needs a sign-in ≤ 5 min old; optional MFA (`aal2`); full threat model in `06-auth-and-roles.md` §13 |
 | Replay / double commit | Proposal state machine with ETag `onlyIfMatch` |
 
-### 7.2 Password gate
+### 7.2 Sign-in gate
+
+> **Superseded by D7 (2026-11-28).** The console is now gated by Supabase Auth and the `super_admin` role: see `06-auth-and-roles.md`. The password-gate design below is kept for the record and is **not** to be built (no `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `__Host-pb_session` cookie or `/api/console/login`).
+
+Previous design (superseded):
 
 Options:
 
@@ -188,11 +195,11 @@ Plus normalisation checks on every path: relative, no `..`, no leading `/`, no b
 
 * The console UI receives agent metadata, streamed text, proposal diffs and commit SHAs — never env values, never the raw GitHub response with headers.
 * Error messages are generic; details go to function logs.
-* Don't log request bodies containing photos or passwords.
+* Don't log request bodies containing photos or passwords, or any access token (D7).
 
 ### 7.6 Rate limits and cost caps
 
-* Netlify `config.rateLimit` (HTTP 429). We stay on the **Free plan (decision D3)**, which allows only **2 code-based rules per project**. They go on **`/api/vision`** (public and costs Claude tokens, e.g. 10/min/IP) and **`/api/console/login`** (e.g. 5/min/IP). Console chat, jobs and proposals are already behind the session cookie, so they're limited by Blobs counters instead.
+* Netlify `config.rateLimit` (HTTP 429). We stay on the **Free plan (decision D3)**, which allows only **2 code-based rules per project**. They go on **`/api/vision`** (costs Claude tokens, e.g. 10/min/IP) and, since D7 removed `/api/console/login`, **proposed: `/api/drinks/*`** (e.g. 60/min/IP; lead to confirm). Console chat, jobs and proposals are `super_admin`-only, so they're limited by Blobs counters instead.
 * Per-day budget in Blobs: messages, jobs and estimated tokens (`usage.input_tokens + output_tokens` from each response); refuse with a friendly message when exceeded.
 * Bound `max_tokens` per call; low/medium effort for chat.
 * Set a monthly spend limit for the API key's workspace in the Claude Console **(inference)**.
@@ -222,4 +229,5 @@ You are running inside Pocket Bartender's Agent Console.
 * Netlify, Functions configuration / API / background functions / rate limiting / env vars / Blobs — see `03-architecture-netlify.md` sources
 * Netlify, Password Protection — https://docs.netlify.com/manage/security/secure-access-to-sites/password-protection/ ; Secure access overview — https://docs.netlify.com/manage/security/secure-access-to-sites/overview/
 * Claude API, streaming / tool use — https://platform.claude.com/docs/en/build-with-claude/streaming.md , https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview.md
+* Sign-in and roles (D7): see `06-auth-and-roles.md` sources
 * W3C, What's new in WCAG 2.2 (3.3.8 Accessible Authentication) — https://www.w3.org/WAI/standards-guidelines/wcag/new-in-22/

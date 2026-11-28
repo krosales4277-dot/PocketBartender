@@ -27,7 +27,7 @@ export function fileConflicts(wave: Task[]): string[] {
 }
 
 // --- prove it ---
-assert.equal(TEAM.size, 12);
+assert.equal(TEAM.size, 13);
 const block = readFileSync(new URL("./02-handoff-routing.md", import.meta.url), "utf8").split("```")[1];
 const h = parseHandoff(block);
 assert.equal(h.status, "needs-review");

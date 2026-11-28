@@ -11,10 +11,14 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 | 1 | [01-use-case-and-perfect-drink.md](01-use-case-and-perfect-drink.md) | User flows; TheCocktailDB endpoints, fields, free vs premium limits; ingredient normalisation; the scoring formula for the "perfect drink"; food pairing; where Claude fits; responsible use |
 | 2 | [02-pwa-installability.md](02-pwa-installability.md) | What makes it installable on Android and iPhone; manifest; camera; service-worker caching; when to use Capacitor instead |
 | 3 | [03-architecture-netlify.md](03-architecture-netlify.md) | Static site + Functions architecture; Netlify limits; repo layout; `netlify.toml`/`_headers`; env vars; Blobs; Claude API usage and a vision example |
-| 4 | [04-agent-console.md](04-agent-console.md) | Listing agents, chat, propose → approve → commit → redeploy; password gate; fine-grained GitHub token; path allow-list; rate limits; long jobs within 60 s / 15 min limits |
+| 4 | [04-agent-console.md](04-agent-console.md) | Listing agents, chat, propose → approve → commit → redeploy; console access (super_admin, D7; the old password gate is superseded); fine-grained GitHub token; path allow-list; rate limits; long jobs within 60 s / 15 min limits |
 | 5 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test pyramid, key cases, security tests, WCAG 2.2 AA checklist, CI outline |
-| — | [decisions.md](decisions.md) | The lead's decisions (D1–D6) and what is still open |
-| — | [expert-roster.md](expert-roster.md) | The 12 agents, their 32 skills, and who shares each skill |
+| 6 | [06-auth-and-roles.md](06-auth-and-roles.md) | Supabase sign-in (email, Google), the `profiles` table and RLS, the token + role check in every function, Approve re-sign-in, CSP, env vars, threat model (D7) |
+| 7 | [07-build-plan.md](07-build-plan.md) | The build, phase by phase, with owners and reviews |
+| — | [design/auth-flows.md](design/auth-flows.md) | Sign-in screens, states and copy |
+| — | [adr/](adr/) | Architecture decision records (0001: Supabase auth and roles) |
+| — | [decisions.md](decisions.md) | The lead's decisions (D1–D7) and what is still open |
+| — | [expert-roster.md](expert-roster.md) | The 13 agents, their 35 skills, and who shares each skill |
 | — | [agent-brains.md](agent-brains.md) | Each agent's model (opus / sonnet / haiku) and why, first name, personality and knowledge folder |
 | — | [../knowledge/README.md](../knowledge/README.md) | Each agent's own knowledge: official-doc notes with sources, and worked examples that run (`knowledge/verify.sh`) |
 
@@ -23,14 +27,16 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 1. **PWA first, no native wrapper** for launch. iPhone users install via *Share ▸ Add to Home Screen* (no install prompt on iOS); Android gets an in-app Install button via `beforeinstallprompt`.
 2. **Recipes only from TheCocktailDB; Claude never invents a recipe.** Claude turns photos into structured ingredient lists and writes short explanations; ranking is deterministic code.
 3. **Buy TheCocktailDB's premium key before public release.** The free key `1` is for development/education; multi-ingredient filtering and full lists (the free ingredient list stops at 100) are premium. Once we have it, it's a secret, so all CocktailDB calls go through a Function proxy with a Blobs cache.
-4. **All secrets live in Netlify env vars scoped to Functions** (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `SESSION_SECRET`, …). The browser only talks to `/api/*` on our own origin.
+4. **All secrets live in Netlify env vars scoped to Functions** (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `INTERNAL_JOB_SECRET`, …). The browser talks to `/api/*` on our own origin and, for sign-in, to our own Supabase project with the public URL and publishable key only (D7).
 5. **Netlify time limits:** 60 s for normal and streaming functions, 15 min for background functions (no streaming, 256 KB payload, automatic retries). Chat streams in short turns; long agent work runs as a background job tracked in Blobs and polled by the browser.
 6. **Agent changes need human approval.** Agents can only *propose*; the server re-checks a strict path allow-list (no functions, config, CI, agent files or dependencies) and commits via the GitHub API only when the user clicks Approve. **Decided (D4): Approve commits straight to `main`**, and that push triggers the Netlify redeploy.
 7. **GitHub token (decided, D2):** fine-grained PAT, this repository only, *Contents: read and write*, no *Workflows*, 30–90 day expiry.
 8. **Claude model default:** `claude-opus-5-5` (thinking always on; tune `effort`; no forced `tool_choice`; handle `stop_reason: "refusal"`). Each agent's frontmatter `model` maps to an API model ID.
 9. **Accessibility target:** WCAG 2.2 AA; the camera is never the only way to enter ingredients.
-10. **Netlify Free plan (decided, D3):** the 2 allowed rate-limit rules go on `/api/vision` and `/api/console/login`; everything else behind the console session uses Blobs counters.
+10. **Netlify Free plan (decided, D3):** 2 rate-limit rules: `/api/vision`, and (since D7 removed `/api/console/login`) proposed `/api/drinks/*`; console routes use Blobs counters.
 11. **No proxy for external articles (decided, D5):** drink-making articles (e.g. National Bartending) are plain outbound links.
+12. **No weather (decided, D6).**
+13. **Accounts with Supabase Auth (decided, D7):** email/password or Google; `profiles.role` = `user` | `super_admin` with RLS; only `super_admin` can use the Agent Console; every function checks token and role. Partly supersedes D1 and D3. See [06-auth-and-roles.md](06-auth-and-roles.md).
 
 ## Decisions and open questions
 

@@ -1,5 +1,7 @@
 # OWASP Password Storage Cheat Sheet (notes)
 
+> **Superseded for Pocket Bartender by D7 (2026-11-28):** the console password gate is not built any more. Sign-in is Supabase Auth and console access is the `super_admin` role (see `../../supabase-auth-engineer/` and `docs/06-auth-and-roles.md`). Kept as general reference.
+
 Source: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html (read 2026-11-28).
 
 Recommended, in order, with OWASP's minimum parameters:

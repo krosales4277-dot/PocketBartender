@@ -30,7 +30,10 @@ for f in \
   software-architect/examples/03-endpoint-budget.ts \
   mixology-expert/examples/01-parse-recipes.ts \
   mixology-expert/examples/02-rank-for-my-bar.ts \
-  mixology-expert/examples/03-balance.ts
+  mixology-expert/examples/03-balance.ts \
+  supabase-auth-engineer/examples/01-verify-jwt-and-role.ts \
+  supabase-auth-engineer/examples/02-approve-step-up.ts \
+  supabase-auth-engineer/examples/03-profiles-rls/prove-rls.ts
 do run "$f"; done
 (cd qa-engineer/examples && npx playwright test --trace off --reporter=line) || { echo "FAIL qa-engineer Playwright suite"; exit 1; }
 echo "ALL KNOWLEDGE EXAMPLES PASS"

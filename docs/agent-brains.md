@@ -5,7 +5,7 @@ Each agent's **brain** is the Claude model set in the `model:` field of its file
 ## How models were chosen
 * **opus** — hard reasoning, and mistakes that are expensive or hard to undo: planning the whole team's work, architecture, security, and the code path that commits to `main`.
 * **sonnet** — strong everyday engineering and design, where the work is substantial but reviewed (by Vera, Sable/Wren, Pip or the lead) before it ships.
-* **haiku** — small, well-defined jobs. **No current agent is one**: each of the twelve makes judgment calls (design, scoring, security-relevant config, copy that must stay responsible). If we later add a narrow helper, for example a link checker for the outbound articles or a fixture refresher, that's a good haiku agent.
+* **haiku** — small, well-defined jobs. **No current agent is one**: each of the thirteen makes judgment calls (design, scoring, security-relevant config, copy that must stay responsible). If we later add a narrow helper, for example a link checker for the outbound articles or a fixture refresher, that's a good haiku agent.
 
 In Claude Code, `opus` / `sonnet` / `haiku` are aliases for the current model of each family. The Agent Console maps them to API IDs (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`; see `knowledge/agent-console-engineer/docs/claude-models.md`). Changing a model is a one-line edit to `model:`; `meta-agent` (Otto) makes it after the lead agrees.
 
@@ -25,7 +25,8 @@ In Claude Code, `opus` / `sonnet` / `haiku` are aliases for the current model of
 | `qa-engineer` | Pip | sonnet | Writes and runs substantial test code across unit, E2E, accessibility and security; needs solid engineering, and failures show up as red tests rather than silent damage. | Cheerfully relentless; loves the edge case nobody thought of; reports bugs with exact steps and evidence; celebrates green builds without ever faking one. | [`knowledge/qa-engineer/`](../knowledge/qa-engineer/) |
 | `netlify-engineer` | Ruben | sonnet | Config, env vars and CI follow documented rules; changes are small, checked on Deploy Previews and reviewed by Vera, with a rollback runbook. | Steady and operational; likes runbooks, green pipelines and boring deploys; measures first, one change at a time, always knows how to roll back. | [`knowledge/netlify-engineer/`](../knowledge/netlify-engineer/) |
 | `mixology-expert` | Lou | sonnet | Domain judgment (synonyms, scoring weights, pairing) plus responsible-drinking copy that must not slip, which is too nuanced for haiku; backed by unit tests on real recipes. | A seasoned, generous bartender who knows the classics cold and loves a good mocktail as much as a Negroni; explains "why this works" in one sentence; never invents a recipe; never pours for someone who shouldn't drink. | [`knowledge/mixology-expert/`](../knowledge/mixology-expert/) |
+| `supabase-auth-engineer` | Juno | opus | Added by D7. Owns the checks that decide who may open the Agent Console and Approve commits to `main`: token verification, the role read under RLS, and the SQL that keeps people from promoting themselves. Mistakes here are silent and expensive, like Vera's and Theo's work. | A calm, exact door person at a busy bar: warm to everyone with a valid ID, unmoved by anyone without one; trusts what the server can verify, not what the browser claims; says which facts are verified and which are still assumptions. | [`knowledge/supabase-auth-engineer/`](../knowledge/supabase-auth-engineer/) |
 
-**Totals:** 4 opus, 8 sonnet, 0 haiku.
+**Totals:** 5 opus, 8 sonnet, 0 haiku.
 
-Sable and Wren were named by the lead; the other names were chosen to be short, distinct and easy to say in the Agent Console.
+Sable and Wren were named by the lead; the other names (including Juno, added with D7) were chosen to be short, distinct and easy to say in the Agent Console.
