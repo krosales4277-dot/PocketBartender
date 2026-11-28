@@ -92,6 +92,7 @@ export type PathRejection =
 export function checkPath(p: unknown): PathRejection | null {
   if (typeof p !== "string" || p.length === 0 || p.length > MAX_PATH_LENGTH) return "bad length";
   // C0 controls, DEL, C1 controls, backslash and percent (no URL-decoding ever happens here).
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   if (/[\u0000-\u001f\u007f-\u009f\\%]/.test(p)) return "control char, backslash or percent-encoding";
   if (p.startsWith("/") || /^[A-Za-z]:/.test(p)) return "absolute path";
   // Non-ASCII (homoglyphs, bidi controls, zero-width, Unicode case folding), spaces, `~`, `:`, `*`…
@@ -218,6 +219,7 @@ function textProblem(s: string): string | null {
   if (/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(s)) {
     return "not valid UTF-8 (lone surrogate)";
   }
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   if (/[\u0000-\u0008\u000b\u000e-\u001f\u007f]/.test(s)) return "binary or control characters";
   return null;
 }
