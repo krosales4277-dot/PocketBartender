@@ -6,7 +6,7 @@ Start here: `docs/README.md` (research index) · `docs/decisions.md` (the lead's
 
 ## The team
 
-Twelve project subagents in `.claude/agents/`, each preloaded with its skills from `.claude/skills/` through the `skills:` field:
+Twelve project subagents in `.claude/agents/`, each preloaded with its skills from `.claude/skills/` through the `skills:` field, and each with its own knowledge in `knowledge/<agent-name>/` (`docs/`: notes from the official documentation with source links; `examples/`: worked examples that run — `knowledge/verify.sh`). Every agent reads its knowledge folder before answering and prefers it over memory.
 
 | Agent | Role |
 |---|---|

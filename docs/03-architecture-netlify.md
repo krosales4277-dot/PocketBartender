@@ -114,7 +114,7 @@ Rate limiting (code-based `config.rateLimit`): `windowLimit`, `windowSize` (seco
   X-Robots-Tag: noindex
 ```
 
-`connect-src 'self'` is deliberate: the browser only ever talks to our own `/api/*`; Anthropic, GitHub and (with a premium key) TheCocktailDB are reached server-side.
+Netlify applies `_headers` only to static files, **not** to function responses, so every function sets its own `content-type`, `cache-control` and `x-content-type-options` (see `knowledge/netlify-engineer/`). `connect-src 'self'` is deliberate: the browser only ever talks to our own `/api/*`; Anthropic, GitHub and (with a premium key) TheCocktailDB are reached server-side.
 
 ## 4. Environment variables
 

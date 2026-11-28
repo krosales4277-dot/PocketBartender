@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pocket Bartender (test fixture)</title>
+  <style>
+    :root { --bg:#121212; --text:#f5f5f5; --accent:#ffb454; --target:44px; }
+    body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); }
+    main { padding:16px; }
+    .btn, .chip button { min-height:var(--target); min-width:var(--target); }
+    .btn { display:inline-flex; align-items:center; padding:0 16px; border-radius:12px; background:var(--accent); color:#121212; font-weight:600; cursor:pointer; }
+    .chip { display:inline-flex; align-items:center; gap:4px; margin:4px; padding-left:12px; border:1px solid #888; border-radius:999px; }
+    .chip button { background:none; border:0; color:var(--text); font-size:1.2rem; }
+    :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  </style>
+</head>
+<body>
+  <main id="main">
+    <h1>Pocket Bartender</h1>
+    <label class="btn">Snap my bar
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+    </label>
+    <p><a href="#manual" style="color:var(--accent)">Type ingredients instead</a></p>
+    <h2>Your ingredients</h2>
+    <ul id="chips" aria-label="Detected ingredients" style="list-style:none;padding:0"></ul>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+  <script type="module">
+    const chips = document.getElementById("chips"), status = document.getElementById("status");
+    document.getElementById("photo").addEventListener("change", async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      status.textContent = "Looking at your bar…";
+      const b64 = btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));
+      try {
+        const res = await fetch("/api/vision", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ imageBase64: b64, mediaType: file.type }) });
+        if (!res.ok) throw new Error();
+        const { items } = await res.json();
+        chips.replaceChildren(...items.map((name) => {
+          const li = document.createElement("li"); li.className = "chip"; li.textContent = name;
+          const rm = document.createElement("button"); rm.type = "button"; rm.textContent = "×"; rm.setAttribute("aria-label", `Remove ${name}`);
+          rm.onclick = () => { li.remove(); status.textContent = `${name} removed`; };
+          li.append(rm); return li;
+        }));
+        status.textContent = `${items.length} ingredients found`;
+      } catch { status.textContent = "Couldn't read the photo. You can type your ingredients instead."; }
+    });
+  </script>
+</body>
+</html>

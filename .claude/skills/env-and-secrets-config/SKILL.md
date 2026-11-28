@@ -26,3 +26,6 @@ Rules:
 - CI greps `dist/` for `sk-ant-`, `github_pat_`, `ghp_` and fails if found.
 - Rotation: GitHub token every 30–90 days; Anthropic key and session secret on suspicion. Rotating `SESSION_SECRET` logs everyone out (fine).
 - Never print env values in logs, errors or agent output.
+- A changed value only takes effect after a **new deploy** (Netlify docs). Rotation = change value → trigger deploy → verify.
+- In Lambda compatibility mode all function env vars together must stay under **4 KB**: keep values short.
+- Never set `ANTHROPIC_BASE_URL` on Netlify: the SDK would send requests there.

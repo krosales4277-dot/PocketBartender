@@ -10,7 +10,7 @@ metadata:
 
 Must pass before any release and on every change to console, functions, headers or auth:
 - No cookie / bad HMAC / expired cookie → 401 on every `/api/console/*` route.
-- POST with wrong `Origin` or missing `x-pb-console` → 403.
+- POST with `Sec-Fetch-Site: cross-site` or `same-site`, wrong `Origin`, or missing `x-pb-console` → 403.
 - Login: wrong password → generic error; 6th attempt in a minute → 429; daily lockout works.
 - Allow-list fuzz (proposal **and** approve): `../netlify.toml`, `src/../.github/x.yml`, `/etc/passwd`, `src\a.ts`, `%2e%2e/x`, `SRC/a.ts`, NUL byte, 300-char path, `.claude/agents/x.md`, `package.json`, `public/_headers` → all rejected. 11 files or a 300 KB file → rejected.
 - Content with `sk-ant-`, `github_pat_`, `ghp_`, `-----BEGIN`, `process.env` → rejected.

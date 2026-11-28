@@ -12,7 +12,8 @@ Goal: the feel of Apple's Liquid Glass (translucent, layered, light-reactive sur
 
 ## Materials
 - Glass is for **controls and navigation that float over content** (tab bar, toolbars, sheets, chips, the Snap button), not for content itself (recipe text, lists).
-- CSS: `background: color-mix(in srgb, var(--glass-tint) 55%, transparent); backdrop-filter: blur(20px) saturate(160%);` plus a 1 px inner highlight border and a soft shadow for depth. Define 2–3 levels as tokens (`--glass-thin|regular|thick`).
+- CSS (measured, see `knowledge/ui-designer-apple-liquid-glass/examples/01-check-contrast.ts`): regular glass `background: rgb(28 28 30 / 0.80); backdrop-filter: blur(24px) saturate(180%)` plus a 1 px inner highlight border and a soft shadow. 0.72 failed contrast for muted text over a white photo.
+- Clear glass (`rgb(255 255 255 / 0.12)`) only for **icon-only** controls over photos, always over a **55 %** black dim layer: HIG suggests 35 %, but that measured 1.93:1 over a white photo. Text labels always sit on regular glass.
 - Always provide a solid fallback: `@supports not (backdrop-filter: blur(1px))`, `@media (prefers-reduced-transparency: reduce)` and `(prefers-contrast: more)` → opaque surfaces.
 - Text on glass must still meet 4.5:1 against the **worst-case** background behind it; add a tint layer if needed.
 

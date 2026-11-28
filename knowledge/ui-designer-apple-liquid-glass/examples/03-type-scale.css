@@ -1,0 +1,17 @@
+/* Example 3: HIG iOS text styles (Large/default size) as rem tokens. 1rem = 16px browser default,
+   so sizes scale with the user's text-size setting (HIG asks for at least 200% enlargement). */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --text-large-title: 2.125rem;  --lh-large-title: 2.5625rem;  /* 34 / 41 */
+  --text-title1: 1.75rem;        --lh-title1: 2.125rem;        /* 28 / 34 */
+  --text-title2: 1.375rem;       --lh-title2: 1.75rem;         /* 22 / 28 */
+  --text-title3: 1.25rem;        --lh-title3: 1.5625rem;       /* 20 / 25 */
+  --text-headline: 1.0625rem;    --lh-headline: 1.375rem;      /* 17 / 22, semibold */
+  --text-body: 1.0625rem;        --lh-body: 1.375rem;          /* 17 / 22 */
+  --text-callout: 1rem;          --lh-callout: 1.3125rem;      /* 16 / 21 */
+  --text-subhead: 0.9375rem;     --lh-subhead: 1.25rem;        /* 15 / 20 */
+  --text-footnote: 0.8125rem;    --lh-footnote: 1.125rem;      /* 13 / 18 */
+  --text-caption1: 0.75rem;      --lh-caption1: 1rem;          /* 12 / 16 */
+  --text-caption2: 0.6875rem;    --lh-caption2: 0.8125rem;     /* 11 / 13, the minimum */
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700; /* no 100–300 */
+}

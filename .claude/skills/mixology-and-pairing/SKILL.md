@@ -19,7 +19,7 @@ Background and sources: `docs/01-use-case-and-perfect-drink.md` §5–6.
 Optional: garnishes (cherry, olive, mint sprig, peel/twist, nutmeg, cinnamon stick), measures saying "garnish"/"to taste"/"optional", and the user's staples (ice, water, salt, sugar).
 
 ## Score (starting weights, tune with users)
-`100·coverage − 25·missing − 8·substitutions + 10·exact + 6·IBA + 5·balance + preferences + pairing`
+`100·coverage − 25·missing − 8·substitutions + 10·exact + 6·IBA + 5·balance + preferences + pairing` (IBA = `strIBA` set **or** tag `IBA`). Working code on real records: `knowledge/mixology-expert/examples/`.
 
 ## Balance templates (tie-breaker only)
 - Sour 2:1:1 spirit : citrus : sweet (sweet 0.75–1). Liqueurs and sweet vermouth count as sweet.

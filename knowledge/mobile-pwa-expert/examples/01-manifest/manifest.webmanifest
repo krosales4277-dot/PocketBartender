@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "Pocket Bartender",
+  "short_name": "Bartender",
+  "description": "Snap what you have, get the perfect drink.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121212",
+  "theme_color": "#121212",
+  "categories": ["food", "lifestyle"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Snap my bar", "url": "/snap?mode=bar" },
+    { "name": "Mocktails", "url": "/?alc=none" }
+  ]
+}

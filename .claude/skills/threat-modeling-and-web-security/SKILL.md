@@ -22,7 +22,8 @@ Background: `docs/04-agent-console.md` §7.
 - CSP `default-src 'self'; connect-src 'self'; img-src 'self' https://www.thecocktaildb.com data: blob:; frame-ancestors 'none'; base-uri 'self'`.
 - No `innerHTML` with untrusted text (recipe text, agent output, diffs): render as text or sanitise.
 - Outbound links `rel="noopener noreferrer"` (D5).
-- Every state-changing console request: valid session + `Origin` = site origin + `x-pb-console: 1`.
+- Every state-changing console request: valid session + `Sec-Fetch-Site: same-origin` (when sent) + `Origin` = site origin + `x-pb-console: 1`.
+- `_headers` don't apply to function responses: every function sets its own `Content-Type`, `Cache-Control` and `X-Content-Type-Options`.
 - Dependencies: lockfile committed, `npm audit` in CI, new deps only by a human PR.
 
 ## Prompt injection

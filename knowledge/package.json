@@ -1,0 +1,16 @@
+{
+  "name": "pocket-bartender-knowledge-examples",
+  "private": true,
+  "type": "module",
+  "description": "Runs the worked examples in knowledge/*/examples to prove they work. Not part of the app build.",
+  "scripts": {
+    "verify": "bash ./verify.sh"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@axe-core/playwright": "^4.11.1",
+    "@playwright/test": "1.63.0",
+    "yaml": "^2.8.1",
+    "zod": "^4.1.12"
+  }
+}

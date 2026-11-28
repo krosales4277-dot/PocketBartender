@@ -10,7 +10,7 @@ metadata:
 
 For full, current reference use the bundled `/claude-api` skill and https://platform.claude.com/docs. Project rules:
 
-- SDK: `@anthropic-ai/sdk`, `new Anthropic()` reads `ANTHROPIC_API_KEY`. Only in functions.
+- SDK: `@anthropic-ai/sdk`, `new Anthropic()` reads `ANTHROPIC_API_KEY`. Only in functions. Verified with SDK 1.14.0: it sends the key as `authorization: Bearer …`, sends `anthropic-version: 2026-10-21`, and honours `ANTHROPIC_BASE_URL` if set. Working examples: `knowledge/agent-console-engineer/examples/`.
 - Models (as of 2026-11): `claude-opus-5-5` default; `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`. Agent frontmatter maps `opus|inherit`→opus-5-5, `sonnet`→sonnet-5-5, `haiku`→haiku-5-5, `fable`→fable-5-2. Changing the model for a route is the lead's call.
 - Opus 5.5: thinking is always on; don't send `thinking: disabled` or `budget_tokens` (400). Set `output_config.effort` explicitly (default is `medium`): `low` for vision and chat, `high` for code-change jobs.
 - No assistant prefill. No forced `tool_choice` (`any`/`tool` → 400): use `auto` + `strict: true` tools, or structured outputs.

@@ -1,0 +1,35 @@
+/* Example 1: Liquid Glass-style tokens for Pocket Bartender (dark "bar at night" theme).
+   Docs: ../docs/hig-materials-liquid-glass.md, ../docs/hig-color-and-contrast.md
+   Every text/background pair below is checked by 01-check-contrast.ts. */
+:root {
+  --color-bg: #0e0d0c;            /* content layer: solid */
+  --color-surface: #1c1c1e;       /* cards, recipe text */
+  --color-text: #f5f2ec;
+  --color-text-muted: #c9c3b9;
+  --color-accent: #ffb454;        /* amber: primary action (tint the background, not the label) */
+  --color-on-accent: #1a1207;
+
+  /* Regular glass: controls & navigation floating over content */
+  --glass-regular-bg: rgb(28 28 30 / 0.80);   /* 0.72 failed: muted text fell to 3.19:1 over a white photo */
+  --glass-regular-filter: blur(24px) saturate(180%);
+  --glass-border: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  /* Clear glass: ICON-ONLY controls over drink photos, always with --glass-dim under them.
+     Text labels never go on clear glass: use regular glass (HIG: regular for components with text). */
+  --glass-clear-bg: rgb(255 255 255 / 0.12);
+  --glass-clear-filter: blur(12px);
+  --glass-dim: rgb(0 0 0 / 0.55);  /* HIG suggests 35%; measured worst case (white photo) needs 55% for 3:1 icons */
+
+  --target-min: 44px;              /* HIG default iOS control size 44x44 pt */
+  --radius-pill: 999px;
+}
+
+/* Opaque fallbacks: no backdrop-filter, Reduce Transparency, Increase Contrast */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-regular-bg: rgb(28 28 30); --glass-clear-bg: rgb(28 28 30 / 0.92); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-regular-bg: rgb(28 28 30); --glass-regular-filter: none; --glass-clear-bg: rgb(28 28 30); --glass-clear-filter: none; }
+}
+@media (prefers-contrast: more) {
+  :root { --glass-regular-bg: rgb(0 0 0); --glass-regular-filter: none; --color-text-muted: #e6e1d8; --glass-border: inset 0 0 0 2px #fff; }
+}

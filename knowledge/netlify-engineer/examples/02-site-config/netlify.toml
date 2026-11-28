@@ -1,0 +1,15 @@
+# Pocket Bartender site config (example). Docs: ../../docs/*.md
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  included_files = [".claude/agents/*.md"]   # console-agents reads agent files at runtime
+
+# SPA fallback for the console route
+[[redirects]]
+  from = "/console/*"
+  to = "/index.html"
+  status = 200

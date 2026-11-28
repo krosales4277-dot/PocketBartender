@@ -184,6 +184,7 @@ Only one extra role was added. The others are covered by existing agents:
 * **Agent Console guardrails apply to every agent:** agents propose, the human approves. Agents cannot edit `netlify/`, `netlify.toml`, `.github/`, `.claude/` or dependency files through the console; those changes go through a normal human-reviewed PR (see [04-agent-console.md](04-agent-console.md)).
 * **Personas:** Sable and Wren are named by the lead. The other agents have a working-style personality in their `## Personality` section (shown by the Agent Console); `meta-agent` can propose names.
 * **Decisions:** all agents follow [decisions.md](decisions.md) (D1–D5).
+* **Knowledge:** every agent has `knowledge/<agent-id>/docs/` (notes from the official documentation, with sources) and `knowledge/<agent-id>/examples/` (worked examples that run). Each agent file's **Before you answer** section tells it to read that folder first and prefer it over memory. See [../knowledge/README.md](../knowledge/README.md).
 
 ## Sources
 

@@ -154,9 +154,9 @@ Options:
 * **Netlify Password Protection** — "available on all Pro plans" (we're on Free, decision D3), protects the whole site or previews with one shared password. Not suitable alone: the public app must stay open.
 * **Basic auth via custom `_headers`** — protects selected paths (e.g. `/console/*`) and allows multiple passwords. Protects static pages, but functions still need their own check **(inference)**. Check plan availability before relying on it.
 * **App-level gate (recommended) (inference):**
-  * `POST /api/console/login` compares the password with `CONSOLE_PASSWORD_HASH` (Node `crypto.scrypt`, constant-time compare).
-  * On success set `Set-Cookie: pb_session=<payload>.<HMAC-SHA256(SESSION_SECRET)>; HttpOnly; Secure; SameSite=Strict; Path=/api/console; Max-Age=28800`. Payload = `{ sid, exp }`.
-  * Every console function verifies the cookie first and also checks `Origin` equals the site origin and a custom header (`x-pb-console: 1`) on state-changing requests.
+  * `POST /api/console/login` compares the password with `CONSOLE_PASSWORD_HASH` (Node `crypto.scrypt` at OWASP's N=2^17, r=8, p=1, constant-time compare; see `knowledge/security-expert/`).
+  * On success set `Set-Cookie: __Host-pb_session=<payload>.<HMAC-SHA256(SESSION_SECRET)>; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800` (OWASP recommends the `__Host-` prefix, which requires `Path=/`). Payload = `{ sid, iat, seen }`; idle timeout 15 min, absolute 8 h.
+  * Every console function verifies the cookie first and, on state-changing requests, checks `Sec-Fetch-Site: same-origin` (OWASP's primary CSRF signal), `Origin` equals the site origin, and a custom header (`x-pb-console: 1`).
   * Brute force: Netlify `rateLimit` on the login function (e.g. 5 / 60 s per IP) **plus** a Blobs counter that locks out after N failures per day.
   * WCAG 3.3.8 Accessible Authentication: allow paste and password managers; no puzzles.
   * Optional: require the password again (or a second "approval PIN") on **Approve**.
