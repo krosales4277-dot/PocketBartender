@@ -10,18 +10,18 @@ Twelve project subagents in `.claude/agents/`, each preloaded with its skills fr
 
 | Agent | Role |
 |---|---|
-| `orchestrator` | Runs the team; the only agent that starts other agents |
-| `meta-agent` | Builds and improves the agents and skills |
-| `software-architect` | Architecture, contracts, ADRs |
-| `api-integration-expert` | Open-Meteo, TheCocktailDB, the photo → ingredients call |
-| `mobile-pwa-expert` | Front end, PWA, service worker, camera |
-| `security-expert` | Threat models, security and privacy reviews |
-| `agent-console-engineer` | Agent Console: Claude chat, background jobs, Approve → commit |
+| `orchestrator` (**Mara**) | Runs the team; the only agent that starts other agents |
+| `meta-agent` (**Otto**) | Builds and improves the agents and skills |
+| `software-architect` (**Ines**) | Architecture, contracts, ADRs |
+| `api-integration-expert` (**Felix**) | Open-Meteo, TheCocktailDB, the photo → ingredients call |
+| `mobile-pwa-expert` (**Kit**) | Front end, PWA, service worker, camera |
+| `security-expert` (**Vera**) | Threat models, security and privacy reviews |
+| `agent-console-engineer` (**Theo**) | Agent Console: Claude chat, background jobs, Approve → commit |
 | `ui-designer-apple-liquid-glass` (**Sable**) | Liquid Glass visual design, tokens |
 | `ux-designer-apple-hig` (**Wren**) | Apple HIG flows, interaction, accessibility, copy |
-| `qa-engineer` | Tests, device checks, release sign-off |
-| `netlify-engineer` | Netlify config, env vars, CI, deploys, rollback |
-| `mixology-expert` | Drink knowledge, scoring, pairing, responsible-drinking copy |
+| `qa-engineer` (**Pip**) | Tests, device checks, release sign-off |
+| `netlify-engineer` (**Ruben**) | Netlify config, env vars, CI, deploys, rollback |
+| `mixology-expert` (**Lou**) | Drink knowledge, scoring, pairing, responsible-drinking copy |
 
 ## How the team works
 
