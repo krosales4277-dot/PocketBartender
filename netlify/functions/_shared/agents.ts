@@ -68,7 +68,7 @@ export class FrontmatterError extends Error {}
  * Deliberately small: no anchors, no flow maps, no multi-line scalars (none are used in this repo).
  */
 export function parseFrontmatter(source: string): { data: Record<string, FrontmatterValue>; body: string } {
-  const text = source.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+  const text = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   if (!text.startsWith("---\n")) throw new FrontmatterError("frontmatter must start on line 1");
   const end = text.indexOf("\n---", 3);
   if (end === -1) throw new FrontmatterError("frontmatter is not closed");

@@ -140,6 +140,7 @@ export function isSafeRepoPath(p: unknown): p is string {
     p.length <= 200 &&
     !p.startsWith("/") &&
     !p.endsWith("/") &&
+    // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
     !/[\u0000-\u001f\u007f\\%?#]/.test(p) &&
     p.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..")
   );
@@ -202,6 +203,7 @@ const PROPOSAL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export function buildCommitMessage(agent: string, summary: string, proposalId: string): string {
   if (!/^[a-z0-9-]{1,64}$/.test(agent)) throw new GitHubError("github_rejected", 400, "bad agent id");
   if (!PROPOSAL_ID_RE.test(proposalId)) throw new GitHubError("github_rejected", 400, "bad proposal id");
+  // eslint-disable-next-line no-control-regex -- strip control characters from the summary
   const line = summary.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "Agent change";
   return `[agent:${agent}] ${line}\n\nProposal: ${proposalId}\nApproved-by: console`;
 }

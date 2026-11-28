@@ -153,6 +153,12 @@ describe("parseFrontmatter / parseAgentFile", () => {
     expect(a.card.color).toBeNull();
   });
 
+  it("skips nested maps such as a skill's metadata block", () => {
+    const { data, body } = parseFrontmatter('---\nname: s\ndescription: "d"\nmetadata:\n  roster-id: S19\n  owner: x\n---\nBody\n');
+    expect(data).toEqual({ name: "s", description: "d", metadata: [] });
+    expect(body).toBe("Body\n");
+  });
+
   it("returns an empty personality when the section is missing", () => {
     expect(firstPersonalityParagraph("# Title\n\nNo personality here.")).toBe("");
   });
