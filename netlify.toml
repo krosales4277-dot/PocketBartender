@@ -9,6 +9,16 @@
   NODE_VERSION = "22"
 
 [functions]
-  # No functions yet (Phase 2/3). Rate limits live in each function's config, never here (D3).
+  # Rate limits live in each function's config, never here (D3).
   directory = "netlify/functions"
   node_bundler = "esbuild"
+  # Console chat reads the agent personas and their knowledge at run time (Wave 2).
+  included_files = [".claude/agents/*.md", "knowledge/**"]
+
+# `netlify dev` runs Vite and the functions together (npm run dev:netlify).
+[dev]
+  command = "npm run dev"
+  targetPort = 5173
+  port = 8888
+  framework = "#custom"
+  autoLaunch = false

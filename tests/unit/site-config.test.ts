@@ -64,3 +64,30 @@ describe("manifest", () => {
     expect(readFileSync(new URL("../../public/icons/apple-touch-icon-180.png", import.meta.url)).readUInt32BE(16)).toBe(180);
   });
 });
+
+describe("netlify.toml", () => {
+  const toml = read("netlify.toml");
+  const section = (name: string) => new RegExp(`^\\[${name.replace(".", "\\.")}\\]\\n((?:(?!\\[).*\\n?)*)`, "m").exec(toml)?.[1] ?? "";
+  it("builds with npm run build and publishes dist", () => {
+    expect(section("build")).toMatch(/^\s*command = "npm run build"/m);
+    expect(section("build")).toMatch(/^\s*publish = "dist"/m);
+  });
+  it("uses netlify/functions with esbuild and ships the agent files console chat reads", () => {
+    const f = section("functions");
+    expect(f).toMatch(/^\s*directory = "netlify\/functions"/m);
+    expect(f).toMatch(/^\s*node_bundler = "esbuild"/m);
+    expect(f).toMatch(/^\s*included_files = \[[^\]]*"\.claude\/agents\/\*\.md"[^\]]*"knowledge\/\*\*"[^\]]*\]/m);
+  });
+  it("has a dev block on port 8888 that targets Vite", () => {
+    expect(section("dev")).toMatch(/^\s*port = 8888/m);
+    expect(section("dev")).toMatch(/^\s*targetPort = 5173/m);
+  });
+  it("keeps rate limits out of netlify.toml (they live in function config, D3)", () => {
+    expect(toml).not.toMatch(/rate_?limit/i);
+  });
+  it("wires the CSP step into the build", () => {
+    const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
+    expect(pkg.scripts["build"]).toMatch(/build:app && npm run write-csp && npm run check:secrets/);
+    expect(pkg.scripts["dev:netlify"]).toBe("netlify dev");
+  });
+});

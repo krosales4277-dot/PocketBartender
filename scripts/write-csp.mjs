@@ -1,0 +1,49 @@
+// Build-time CSP step: adds our exact Supabase origin to connect-src in dist/_headers (D7).
+// SUPABASE_URL (or VITE_SUPABASE_URL) must be exactly https://<ref>.supabase.co, else the build fails.
+// Unset (for example a Deploy Preview without Supabase) adds nothing. Usage: node scripts/write-csp.mjs [dist]
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ORIGIN = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
+
+/** @param {Record<string, string | undefined>} env @returns {string | null} the validated origin, or null when unset. Throws on anything else. */
+export function supabaseOrigin(env) {
+  const a = env.SUPABASE_URL?.trim() || "";
+  const b = env.VITE_SUPABASE_URL?.trim() || "";
+  if (a && b && a !== b) throw new Error("SUPABASE_URL and VITE_SUPABASE_URL differ; set them to the same value");
+  const url = a || b;
+  if (!url) return null;
+  if (!ORIGIN.test(url)) throw new Error("SUPABASE_URL must be exactly https://<project-ref>.supabase.co (20 lowercase letters/digits, no path, port, slash or wildcard)");
+  return url;
+}
+
+/** @param {string} headers @param {string | null} origin @returns {string} */
+export function addConnectSrc(headers, origin) {
+  if (!origin) return headers;
+  let found = false;
+  const out = headers.replace(/^(\s*Content-Security-Policy:.*?connect-src)([^;\n]*)/m, (_m, head, list) => {
+    found = true;
+    const items = list.trim().split(/\s+/).filter(Boolean);
+    return items.includes(origin) ? head + list : `${head} ${[...items, origin].join(" ")}`;
+  });
+  if (!found) throw new Error("no Content-Security-Policy connect-src directive found in _headers");
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    const dir = process.argv[2] ?? "dist";
+    const file = join(dir, "_headers");
+    if (!existsSync(file)) throw new Error(`${file} not found; run the build first`);
+    const origin = supabaseOrigin(process.env);
+    if (!origin) console.log("write-csp: SUPABASE_URL not set; connect-src stays 'self'");
+    else {
+      writeFileSync(file, addConnectSrc(readFileSync(file, "utf8"), origin));
+      console.log("write-csp: added the Supabase origin to connect-src");
+    }
+  } catch (e) {
+    console.error(`write-csp: ${e instanceof Error ? e.message : "failed"}`);
+    process.exit(1);
+  }
+}

@@ -1,0 +1,12 @@
+{"_source": "TheCocktailDB lookup.php?i=11007, 11006, 11004 with key 1, captured 2026-11-28. Translated strInstructions* fields and null ingredient slots 7-15 removed; everything else as returned.",
+ "drinks": [
+  {"idDrink":"11007","strDrink":"Margarita","strTags":"IBA,ContemporaryClassic","strCategory":"Ordinary Drink","strIBA":"Contemporary Classics","strAlcoholic":"Alcoholic","strGlass":"Cocktail glass","strDrinkThumb":"https://www.thecocktaildb.com/images/media/drink/5noda61589575158.jpg",
+   "strIngredient1":"Tequila","strIngredient2":"Triple sec","strIngredient3":"Lime juice","strIngredient4":"Salt","strIngredient5":null,"strIngredient6":null,
+   "strMeasure1":"1 1/2 oz ","strMeasure2":"1/2 oz ","strMeasure3":"1 oz ","strMeasure4":null,"strMeasure5":null,"strMeasure6":null},
+  {"idDrink":"11006","strDrink":"Daiquiri","strTags":"IBA,Classic,Beach","strCategory":"Ordinary Drink","strIBA":null,"strAlcoholic":"Alcoholic","strGlass":"Cocktail glass","strDrinkThumb":"https://www.thecocktaildb.com/images/media/drink/mrz9091589574515.jpg",
+   "strIngredient1":"Light rum","strIngredient2":"Lime","strIngredient3":"Powdered sugar","strIngredient4":null,"strIngredient5":null,"strIngredient6":null,
+   "strMeasure1":"1 1/2 oz ","strMeasure2":"Juice of 1/2 ","strMeasure3":"1 tsp ","strMeasure4":null,"strMeasure5":null,"strMeasure6":null},
+  {"idDrink":"11004","strDrink":"Whiskey Sour","strTags":"IBA,Classic,Alcoholic,ContemporaryClassic","strCategory":"Ordinary Drink","strIBA":"Unforgettables","strAlcoholic":"Alcoholic","strGlass":"Old-fashioned glass","strDrinkThumb":"https://www.thecocktaildb.com/images/media/drink/hbkfsh1589574990.jpg",
+   "strIngredient1":"Blended whiskey","strIngredient2":"Lemon","strIngredient3":"Powdered sugar","strIngredient4":"Cherry","strIngredient5":"Lemon","strIngredient6":null,
+   "strMeasure1":"2 oz ","strMeasure2":"Juice of 1/2 ","strMeasure3":"1/2 tsp ","strMeasure4":"1 ","strMeasure5":"1/2 slice ","strMeasure6":null}
+ ]}
