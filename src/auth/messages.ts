@@ -1,0 +1,104 @@
+// Sign-in copy (keys from docs/design/copy.md and docs/design/auth-flows.md, owner Wren) and the mapping
+// from Supabase errors to that copy. Pure: unit-tested in tests/unit/auth.test.ts.
+// Rule: never show a raw Supabase message or error code; never reveal whether an email has an account.
+
+export const MIN_PASSWORD_LENGTH = 8; // must match Supabase → Auth → Providers → Email → minimum length (runbook)
+
+export const COPY = {
+  notConfigured: "Sign-in isn't set up yet. You can still use everything that doesn't need an account.",
+  reasonGeneric: "Sign in to continue.",
+  reasonPhoto: "Sign in to read photos.",
+  reasonAgents: "Sign in to open the Agents page.",
+  sessionExpired: "You've been signed out. Sign in to continue.",
+  notAllowed: "This area is only for the app owner.",
+  offline: "You're offline. Sign in when you're back online. Saved recipes still work.",
+  weakPassword: `Use at least ${MIN_PASSWORD_LENGTH} characters.`,
+  passwordRule: `At least ${MIN_PASSWORD_LENGTH} characters.`,
+  emailMissing: "Enter your email address.",
+  emailInvalid: "Enter an email address like name@example.com.",
+  passwordMissing: "Enter your password.",
+  invalidCredentials: "That email and password don't match. Try again or reset your password.",
+  emailNotConfirmed: "Confirm your email first. We can send the link again.",
+  tooManyTries: "Too many tries. Wait a minute, then try again.",
+  unavailable: "Sign-in is unavailable right now. Try again in a few minutes.",
+  generic: "Something went wrong. Try again.",
+  googleFailed: "Couldn't sign in with Google. Try again, or use your email.",
+  checkEmailTitle: "Check your email",
+  checkEmail: (email: string) => `We've sent a link to ${email}. Open it on this phone to finish.`,
+  resetSent: (email: string) => `If an account exists for ${email}, we've sent a reset link.`,
+  resent: "If that email needs confirming, we've sent a new link.",
+  signedInAs: (email: string) => `Signed in as ${email}`,
+  signOutNote: "Signs you out on this phone. Your bar and favourites stay on this phone.",
+  callbackSigning: "Signing you in…",
+  confirmWorking: "Confirming your email…",
+  confirmDone: "Email confirmed. Go back to Pocket Bartender and sign in.",
+  confirmOutside: "You can close this tab and go back to the app.",
+  linkExpired: "This link has expired. Ask for a new one.",
+  resetTitle: "Set a new password",
+  resetDone: "Password changed. You're signed in.",
+  samePassword: "Choose a password you haven't used here before.",
+  reauthTitle: "Confirm it's you",
+  reauthBody: "For your safety, sign in again to approve changes.",
+  reauthFailed: "That didn't match. Try again.",
+} as const;
+
+export type Reason = "generic" | "photo" | "agents" | "sessionExpired";
+export const REASONS: Record<Reason, string> = {
+  generic: COPY.reasonGeneric,
+  photo: COPY.reasonPhoto,
+  agents: COPY.reasonAgents,
+  sessionExpired: COPY.sessionExpired,
+};
+
+/** Where a message belongs: next to the email field, the password field, or the whole form. */
+export type ErrorTarget = "email" | "password" | "form";
+export interface UiError { target: ErrorTarget; text: string; resend?: boolean }
+
+interface ErrorLike { code?: unknown; status?: unknown; name?: unknown }
+
+/**
+ * Map an auth-js error (or a thrown network error) to copy. `online` is navigator.onLine.
+ * `context` decides the wording for wrong credentials (normal sign-in vs the Approve re-auth sheet).
+ */
+export function messageForError(err: unknown, online: boolean, context: "sign-in" | "reauth" | "other" = "other"): UiError {
+  if (!online) return { target: "form", text: COPY.offline };
+  const e = (typeof err === "object" && err !== null ? err : {}) as ErrorLike;
+  const code = typeof e.code === "string" ? e.code : "";
+  const status = typeof e.status === "number" ? e.status : 0;
+  switch (code) {
+    case "invalid_credentials":
+      return { target: "password", text: context === "reauth" ? COPY.reauthFailed : COPY.invalidCredentials };
+    case "email_not_confirmed":
+      return { target: "form", text: COPY.emailNotConfirmed, resend: true };
+    case "weak_password":
+      return { target: "password", text: COPY.weakPassword };
+    case "same_password":
+      return { target: "password", text: COPY.samePassword };
+    case "email_address_invalid":
+    case "validation_failed":
+      return { target: "email", text: COPY.emailInvalid };
+    case "otp_expired":
+    case "flow_state_expired":
+    case "flow_state_not_found":
+    case "bad_code_verifier":
+      return { target: "form", text: COPY.linkExpired };
+    case "over_request_rate_limit":
+    case "over_email_send_rate_limit":
+      return { target: "form", text: COPY.tooManyTries };
+  }
+  if (status === 429) return { target: "form", text: COPY.tooManyTries };
+  if (e.name === "AuthRetryableFetchError" || status === 0 || status >= 500) return { target: "form", text: COPY.unavailable };
+  return { target: "form", text: COPY.generic };
+}
+
+/** Client-side checks before calling Supabase. Returns the first problem, or null. */
+export function validateEmail(email: string): UiError | null {
+  const v = email.trim();
+  if (!v) return { target: "email", text: COPY.emailMissing };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return { target: "email", text: COPY.emailInvalid };
+  return null;
+}
+
+export function validateNewPassword(password: string): UiError | null {
+  return password.length >= MIN_PASSWORD_LENGTH ? null : { target: "password", text: COPY.weakPassword };
+}

@@ -1,0 +1,15 @@
+{
+  "_note": "DOC-DERIVED, NOT LIVE. popular.php is Premium-only and was not called. The official docs (api.php, read 2026-11-28) only say it exists; this shape assumes it returns the same summary rows as filter.php (idDrink, strDrink, strDrinkThumb). The two rows are real records copied from the live search.php?s=margarita fixture (2026-11-28); the ranking is illustrative only. Replace with a recorded response once a Premium key exists.",
+  "drinks": [
+    {
+      "strDrink": "Margarita",
+      "strDrinkThumb": "https://www.thecocktaildb.com/images/media/drink/5noda61589575158.jpg",
+      "idDrink": "11007"
+    },
+    {
+      "strDrink": "Blue Margarita",
+      "strDrinkThumb": "https://www.thecocktaildb.com/images/media/drink/bry4qh1582751040.jpg",
+      "idDrink": "11118"
+    }
+  ]
+}
