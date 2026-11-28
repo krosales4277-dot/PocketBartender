@@ -1,0 +1,149 @@
+# Expert roster: the agent team for Pocket Bartender
+
+> Decision (2026-11-28): Pocket Bartender is a **PWA on Netlify**: a static front end, Netlify Functions for the Claude and GitHub calls, and **no other servers**.
+> This roster lists the agents (experts) needed to design, build, test and deploy the app and to run its Agent Console. Each agent becomes a file in `.claude/agents/<id>.md`. Background research: [README.md](README.md).
+
+## 1. The team
+
+12 agents: the 11 required roles, plus one added role (**mixology-expert**) explained in section 4.
+
+| # | Agent id | Persona | One-line job |
+|---|----------|---------|--------------|
+| 1 | `orchestrator` | — | Runs the team: turns goals into a plan, sends each task to the right expert, enforces review and approval gates, and reports progress to the project lead. |
+| 2 | `meta-agent` | — | Builds and improves the agents themselves: writes and tunes the `.claude/agents` files, their prompts and personas, and checks how well they perform. |
+| 3 | `software-architect` | — | Owns the overall design (static front end + Functions + Blobs, no other servers), the module boundaries and data contracts, and records decisions as ADRs. |
+| 4 | `api-integration-expert` | — | Integrates the external data APIs behind Functions: **Open-Meteo** (weather) and TheCocktailDB (recipes), including caching, normalisation, error handling, quotas and terms of use. |
+| 5 | `mobile-pwa-expert` | — | Builds the installable front end: manifest, service worker, offline mode, the camera and photo-resize flow, and install on iPhone and Android. |
+| 6 | `security-expert` | — | Threat-models and reviews everything: secrets, the console password gate, the GitHub token, the path allow-list, CSP/CSRF, privacy, and rate and cost limits. |
+| 7 | `agent-console-engineer` | — | Builds and runs the Agent Console: the agent list, chat with Claude from Functions, background jobs, and proposals that commit to GitHub only after Approve. |
+| 8 | `ui-designer-apple-liquid-glass` | **Sable** | Designs the visual layer in Apple's Liquid Glass style: translucent materials, depth, typography, colour, icons and motion, as a token-based design system. |
+| 9 | `ux-designer-apple-hig` | **Wren** | Designs flows and interactions following Apple's Human Interface Guidelines: snap → confirm → results, navigation, install education, content and accessibility. |
+| 10 | `qa-engineer` | — | Owns quality: the test strategy, unit/contract/E2E/accessibility/security tests, device matrix, release checks and bug triage. |
+| 11 | `netlify-engineer` | — | Owns the platform: Netlify site config, builds and deploys, Functions/Blobs settings, environment variables, headers, rate-limit rules, previews and rollbacks. |
+| 12 | `mixology-expert` *(added)* | — | Owns drink knowledge: ingredient names and synonyms, the "perfect drink" scoring, balance and food (and weather) pairing rules, and responsible-drinking content. |
+
+> **Note on Open-Meteo.** The research docs so far don't use weather; recipes come from TheCocktailDB. The required Open-Meteo role is kept and given TheCocktailDB too, so one agent owns all third-party data APIs. Weather can add a "weather-aware" suggestion (refreshing drinks on hot days, warming drinks on cold nights). Open-Meteo's terms limit the **free API to non-commercial use** (under 10,000 calls/day, 5,000/hour, 600/minute) and require **CC BY 4.0 attribution**; a paid API plan is needed for commercial use. It needs the user's location, which is a privacy decision (see `security-expert`, `ux-designer-apple-hig`).
+
+## 2. Skills and who shares them
+
+Skill ids are used again in section 3. **Owner** is the agent accountable for the skill; **also** are agents that need it to do their own job.
+
+### Leadership and the agent system
+
+| Skill | What it covers | Owner | Also |
+|---|---|---|---|
+| `S01 team-orchestration` | Breaking goals into tasks, sequencing, delegation, hand-offs, status reporting, escalating decisions to the lead | orchestrator | software-architect, meta-agent |
+| `S02 agent-authoring` | Claude Code subagent format (`.claude/agents/*.md`, YAML frontmatter `name`, `description`, `model`, `tools`, `effort`, `color`; body = system prompt), personas, tool scoping | meta-agent | orchestrator, agent-console-engineer |
+| `S03 prompt-engineering-and-evals` | Writing and tuning prompts, labelled eval sets, regression checks when prompts or models change | meta-agent | agent-console-engineer, api-integration-expert, mixology-expert, qa-engineer |
+| `S04 technical-writing` | ADRs, docs in `docs/`, READMEs, runbooks, clear change summaries | software-architect | orchestrator, meta-agent, netlify-engineer, security-expert |
+
+### Architecture and code
+
+| Skill | What it covers | Owner | Also |
+|---|---|---|---|
+| `S05 architecture-and-contracts` | Static-plus-Functions design, module boundaries, typed API contracts between front end and Functions, data flow, ADRs | software-architect | netlify-engineer, security-expert, agent-console-engineer, orchestrator |
+| `S06 typescript` | Strict TypeScript for browser and Node, shared types, Zod schemas | software-architect | mobile-pwa-expert, api-integration-expert, agent-console-engineer, netlify-engineer, qa-engineer, mixology-expert |
+| `S07 frontend-implementation` | Vite build, components, state, IndexedDB ("My bar"), camera `<input capture>`, client-side image resize, streaming UI | mobile-pwa-expert | agent-console-engineer, ui-designer-apple-liquid-glass |
+
+### Netlify platform
+
+| Skill | What it covers | Owner | Also |
+|---|---|---|---|
+| `S08 netlify-functions` | Modern `(req, context) => Response` API, `config.path`/`method`, limits (60 s sync and streaming, 15 min background, 6 MB / 20 MB / 256 KB payloads), streaming, background functions and their retries | netlify-engineer | agent-console-engineer, api-integration-expert, software-architect, security-expert |
+| `S09 netlify-platform` | `netlify.toml`, `_headers`, `_redirects`, builds, Deploy Previews, continuous deployment from `main`, build hooks, rollbacks, `netlify dev` | netlify-engineer | mobile-pwa-expert, qa-engineer, security-expert |
+| `S10 netlify-blobs` | `@netlify/blobs` stores, eventual vs strong consistency, `onlyIfNew`/`onlyIfMatch`, caching and job state | netlify-engineer | agent-console-engineer, api-integration-expert |
+| `S11 env-and-secrets-config` | Function-scoped env vars marked secret, contexts, rotation, keeping secrets out of the bundle | netlify-engineer | security-expert, agent-console-engineer, api-integration-expert |
+
+### Data APIs and domain
+
+| Skill | What it covers | Owner | Also |
+|---|---|---|---|
+| `S12 rest-integration` | HTTP clients in Functions, timeouts, retries/backoff, caching, recorded fixtures, schema drift detection | api-integration-expert | agent-console-engineer, netlify-engineer, qa-engineer |
+| `S13 open-meteo` | Forecast/current-weather queries by latitude/longitude, units and timezone, caching by rounded location, non-commercial free tier and rate limits, CC BY 4.0 attribution, commercial plan if needed | api-integration-expert | mixology-expert (weather → drink rules), software-architect |
+| `S14 thecocktaildb` | Endpoints, drink-record fields, free key `1` vs Premium (multi-ingredient filter, full lists), image URLs, attribution, "never invent a recipe" | api-integration-expert | mixology-expert, qa-engineer |
+| `S15 mixology-and-pairing` | Ingredient canonical names and synonyms, required vs garnish, balance templates (2:1:1 sour, punch), scoring weights, food and weather pairing | mixology-expert | api-integration-expert, ux-designer-apple-hig |
+| `S16 responsible-drinking-content` | Alcohol labelling, mocktail alternatives, age notice, allergen disclaimer, no health claims | mixology-expert | ux-designer-apple-hig, security-expert |
+
+### Claude and GitHub
+
+| Skill | What it covers | Owner | Also |
+|---|---|---|---|
+| `S17 claude-api` | Messages API via `@anthropic-ai/sdk`, current model IDs, `effort`, vision input and image sizing, structured outputs, streaming events, tool use loop, `refusal` handling, prompt caching, token budgets | agent-console-engineer | api-integration-expert (photo → ingredients), meta-agent, software-architect, security-expert |
+| `S18 github-rest-commits` | Contents API and Git Data API (trees, commits, refs) for atomic multi-file commits, conflict detection, branch/PR variant, API version header | agent-console-engineer | security-expert, netlify-engineer |
+| `S19 approval-pipeline` | Propose → diff → Approve → commit → redeploy state machine, path allow-list enforced on the server, audit trail, idempotency | agent-console-engineer | security-expert, orchestrator, meta-agent, qa-engineer |
+
+### PWA, design and accessibility
+
+| Skill | What it covers | Owner | Also |
+|---|---|---|---|
+| `S20 pwa` | Manifest, icons (192/512/maskable), service worker caching strategies, offline, `beforeinstallprompt` on Android, Share ▸ Add to Home Screen on iOS, standalone detection, when to consider Capacitor | mobile-pwa-expert | netlify-engineer, qa-engineer, ux-designer-apple-hig, software-architect |
+| `S21 apple-liquid-glass-visual-design` | Liquid Glass materials (translucency, blur, layering, depth), SF-style typography, colour and dark mode, icons, motion, and solid fallbacks under "Reduce Transparency" | ui-designer-apple-liquid-glass | ux-designer-apple-hig, mobile-pwa-expert |
+| `S22 apple-hig-interaction-design` | HIG navigation (tab bar, sheets), gestures with tap alternatives, safe areas, feedback and empty/error states, onboarding, microcopy | ux-designer-apple-hig | ui-designer-apple-liquid-glass, mobile-pwa-expert, agent-console-engineer |
+| `S23 design-system-tokens` | Tokens (colour, glass levels, spacing, radius, type scale, motion) shared between design and CSS custom properties | ui-designer-apple-liquid-glass | ux-designer-apple-hig, mobile-pwa-expert |
+| `S24 accessibility-wcag22` | WCAG 2.2 AA (target size, focus not obscured, accessible authentication, contrast on glass), VoiceOver/TalkBack, live regions, reduced motion | ux-designer-apple-hig | ui-designer-apple-liquid-glass, mobile-pwa-expert, qa-engineer, agent-console-engineer |
+
+### Security, quality and operations
+
+| Skill | What it covers | Owner | Also |
+|---|---|---|---|
+| `S25 threat-modeling-and-web-security` | Threat models, OWASP risks, CSP, CSRF, cookies, prompt-injection and supply-chain risks, secret scanning | security-expert | agent-console-engineer, netlify-engineer, software-architect, qa-engineer |
+| `S26 auth-and-sessions` | Password hashing (scrypt), HMAC-signed `HttpOnly`/`SameSite=Strict` cookies, lockout, re-auth on Approve | security-expert | agent-console-engineer |
+| `S27 privacy` | Photo handling (process in memory, no storage), location for weather (ask, round coordinates, don't log), privacy notice | security-expert | ux-designer-apple-hig, api-integration-expert |
+| `S28 rate-limits-and-cost-control` | Netlify `config.rateLimit` (2 rules on Free, 5 on Pro), Blobs counters, daily Claude token budget, `max_tokens`, upstream quotas (Open-Meteo, TheCocktailDB) | security-expert | netlify-engineer, agent-console-engineer, api-integration-expert, orchestrator |
+| `S29 automated-testing` | Vitest unit/contract/function tests with mocks and fixtures, Playwright E2E on phone viewports, axe accessibility checks | qa-engineer | mobile-pwa-expert, api-integration-expert, agent-console-engineer, netlify-engineer, mixology-expert |
+| `S30 security-testing` | Allow-list fuzzing, auth/CSRF tests, double-approve and retry idempotency tests, bundle secret grep | qa-engineer | security-expert, agent-console-engineer |
+| `S31 device-and-pwa-testing` | Real-device install and offline checks (iPhone Safari/Chrome, Android Chrome/Samsung), DevTools installability (Lighthouse has no PWA category since v12) | qa-engineer | mobile-pwa-expert |
+| `S32 performance` | Lighthouse CI budgets on mobile, bundle size, image sizes, cold starts, cache hit rates | qa-engineer | mobile-pwa-expert, netlify-engineer |
+| `S33 ci-cd-and-release` | Build pipeline (lint, typecheck, tests, secret grep, E2E on Deploy Preview), release checklist, rollback | netlify-engineer | qa-engineer, security-expert, orchestrator |
+
+## 3. Skills per agent
+
+| Agent | Skills (owner skills in **bold**) |
+|---|---|
+| orchestrator | **S01**, S02, S04, S05, S19, S28, S33 |
+| meta-agent | **S02**, **S03**, S01, S04, S17, S19 |
+| software-architect | **S04**, **S05**, S01, S06, S08, S13, S17, S20, S25 |
+| api-integration-expert | **S12**, **S13**, **S14**, S03, S06, S08, S10, S11, S15, S17, S27, S28, S29 |
+| mobile-pwa-expert | **S07**, **S20**, S06, S09, S21, S22, S23, S24, S29, S31, S32 |
+| security-expert | **S25**, **S26**, **S27**, **S28**, S04, S05, S08, S09, S11, S16, S17, S18, S19, S30, S33 |
+| agent-console-engineer | **S17**, **S18**, **S19**, S02, S03, S05, S06, S07, S08, S10, S11, S12, S22, S24, S25, S26, S28, S29, S30 |
+| ui-designer-apple-liquid-glass (Sable) | **S21**, **S23**, S07, S22, S24 |
+| ux-designer-apple-hig (Wren) | **S22**, **S24**, S15, S16, S20, S21, S23, S27 |
+| qa-engineer | **S29**, **S30**, **S31**, **S32**, S03, S06, S09, S12, S14, S19, S20, S24, S25, S33 |
+| netlify-engineer | **S08**, **S09**, **S10**, **S11**, **S33**, S04, S05, S06, S12, S18, S20, S25, S28, S29, S32 |
+| mixology-expert | **S15**, **S16**, S03, S06, S13, S14, S29 |
+
+Most-shared skills: **S06 TypeScript** (7 agents), **S24 accessibility** (5), **S17 Claude API** (5), **S29 automated testing** (6). These are the best candidates for shared Claude Code skills (`.claude/skills/`) so every agent works from the same instructions.
+
+## 4. Roles considered and not added
+
+Only one extra role was added. The others are covered by existing agents:
+
+| Considered | Decision | Covered by |
+|---|---|---|
+| **Mixology / drinks domain expert** | **Added.** The app's core value is recommendation quality, and none of the required roles owns ingredient names, scoring weights, balance, pairing or responsible-drinking content. | `mixology-expert` |
+| Front-end engineer | Not added: the front end *is* the mobile PWA | `mobile-pwa-expert` (console UI: `agent-console-engineer`) |
+| Accessibility specialist | Not added | Wren owns S24; Sable, mobile-pwa-expert and qa-engineer share it |
+| DevOps / release engineer | Not added: no servers to run | `netlify-engineer` |
+| Backend engineer | Not added: Functions are thin and split by domain | `api-integration-expert`, `agent-console-engineer`, `netlify-engineer` |
+| Prompt / ML engineer | Not added | `meta-agent` (agent prompts), `api-integration-expert` (vision prompt), shared S03 evals |
+| Privacy / legal | Not added, but the lead should check API terms (TheCocktailDB Premium, Open-Meteo non-commercial) before launch | `security-expert` (S27), `orchestrator` escalates |
+| Product manager | Not added: you are the lead | `orchestrator` |
+| Technical writer | Not added | `software-architect` owns S04; all agents document their work |
+
+## 5. How the team works together
+
+* **Default flow:** lead → `orchestrator` → owner agent → reviewers → `qa-engineer` → lead approves in the Agent Console → commit to `main` → Netlify deploys.
+* **Required reviews (inference):**
+  * Any change to Functions, headers, env vars, auth or the allow-list: `security-expert`.
+  * Any UI change: Sable (visual) and Wren (UX/accessibility).
+  * Any change to scoring or drink content: `mixology-expert`.
+  * Any new or changed agent file: `meta-agent`, with the lead's approval.
+* **Agent Console guardrails apply to every agent:** agents propose, the human approves. Agents cannot edit `netlify/`, `netlify.toml`, `.github/`, `.claude/` or dependency files through the console; those changes go through a normal human-reviewed PR (see [04-agent-console.md](04-agent-console.md)).
+* **Personas:** Sable and Wren are set. `meta-agent` proposes personas for the others when it writes their agent files.
+
+## Sources
+
+* Research docs in this folder: [README.md](README.md) and files 01–05.
+* Claude Code subagents (file format and fields) — https://code.claude.com/docs/en/sub-agents
+* Open-Meteo Terms of Use (non-commercial free tier, call limits, CC BY 4.0, paid API plans) — https://open-meteo.com/en/terms ; API docs — https://open-meteo.com/en/docs
