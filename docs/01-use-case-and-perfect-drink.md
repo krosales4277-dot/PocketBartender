@@ -15,7 +15,7 @@ The user points their phone at what they have (a shelf of bottles, the fridge do
 | B | **Snap my food** | Photo of a meal | Dish + flavour profile, then drinks that pair with it (filtered by what's in "My bar", if set) |
 | C | **Type it** | Manual chips / search (accessibility + no-camera fallback) | Same as A |
 | D | **Mocktails only** | Toggle | Same ranking, restricted to `strAlcoholic` = `Non alcoholic` (or `Optional alcohol`) |
-| E | **Recipe view** | Tap a result | Image, ingredients with measures, glass, instructions, "you're missing X", attribution link |
+| E | **Recipe view** | Tap a result | Image, ingredients with measures, glass, instructions, "you're missing X", attribution link, and "Learn the technique" links to external drink-making articles (e.g. National Bartending), opened on the publisher's site, never proxied (decision D5) |
 
 Design rules for every flow **(inference)**:
 

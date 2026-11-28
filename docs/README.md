@@ -13,6 +13,8 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 | 3 | [03-architecture-netlify.md](03-architecture-netlify.md) | Static site + Functions architecture; Netlify limits; repo layout; `netlify.toml`/`_headers`; env vars; Blobs; Claude API usage and a vision example |
 | 4 | [04-agent-console.md](04-agent-console.md) | Listing agents, chat, propose → approve → commit → redeploy; password gate; fine-grained GitHub token; path allow-list; rate limits; long jobs within 60 s / 15 min limits |
 | 5 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test pyramid, key cases, security tests, WCAG 2.2 AA checklist, CI outline |
+| — | [decisions.md](decisions.md) | The lead's decisions (D1–D5) and what is still open |
+| — | [expert-roster.md](expert-roster.md) | The 12 agents, their 33 skills, and who shares each skill |
 
 ## Key decisions at a glance
 
@@ -21,18 +23,16 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 3. **Buy TheCocktailDB's premium key before public release.** The free key `1` is for development/education; multi-ingredient filtering and full lists (the free ingredient list stops at 100) are premium. Once we have it, it's a secret, so all CocktailDB calls go through a Function proxy with a Blobs cache.
 4. **All secrets live in Netlify env vars scoped to Functions** (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `SESSION_SECRET`, …). The browser only talks to `/api/*` on our own origin.
 5. **Netlify time limits:** 60 s for normal and streaming functions, 15 min for background functions (no streaming, 256 KB payload, automatic retries). Chat streams in short turns; long agent work runs as a background job tracked in Blobs and polled by the browser.
-6. **Agent changes need human approval.** Agents can only *propose*; the server re-checks a strict path allow-list (no functions, config, CI, agent files or dependencies) and commits via the GitHub API only when the user clicks Approve. A push to `main` triggers the Netlify redeploy. Moving to branch + Deploy Preview + merge is recommended once there are real users.
-7. **GitHub token:** fine-grained PAT, this repository only, *Contents: read and write*, no *Workflows*, 30–90 day expiry.
+6. **Agent changes need human approval.** Agents can only *propose*; the server re-checks a strict path allow-list (no functions, config, CI, agent files or dependencies) and commits via the GitHub API only when the user clicks Approve. **Decided (D4): Approve commits straight to `main`**, and that push triggers the Netlify redeploy.
+7. **GitHub token (decided, D2):** fine-grained PAT, this repository only, *Contents: read and write*, no *Workflows*, 30–90 day expiry.
 8. **Claude model default:** `claude-opus-5-5` (thinking always on; tune `effort`; no forced `tool_choice`; handle `stop_reason: "refusal"`). Each agent's frontmatter `model` maps to an API model ID.
 9. **Accessibility target:** WCAG 2.2 AA; the camera is never the only way to enter ingredients.
+10. **Netlify Free plan (decided, D3):** the 2 allowed rate-limit rules go on `/api/vision` and `/api/console/login`; everything else behind the console session uses Blobs counters.
+11. **No proxy for external articles (decided, D5):** drink-making articles (e.g. National Bartending) are plain outbound links.
 
-## Open questions for the owner
+## Decisions and open questions
 
-* Plan level on Netlify (Free allows only **2** code-based rate-limit rules; Pro allows 5 and has site Password Protection).
-* Direct commits to `main` vs branch + PR + Deploy Preview for approved changes.
-* Whether to use a cheaper Claude model for the high-volume photo step (measure on a labelled photo set first).
-* Age-gate wording and privacy notice for photos.
-* When to buy TheCocktailDB's premium key (needed before public launch or app-store release).
+All decisions, and the questions still open, are in [decisions.md](decisions.md). The team that builds the app is in [expert-roster.md](expert-roster.md); its agents live in `.claude/agents/` and its skills in `.claude/skills/` (see `CLAUDE.md` at the repo root).
 
 ## How this was researched
 

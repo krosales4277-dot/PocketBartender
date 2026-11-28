@@ -115,6 +115,48 @@ Skill ids are used again in section 3. **Owner** is the agent accountable for th
 
 Most-shared skills: **S06 TypeScript** (7 agents), **S24 accessibility** (5), **S17 Claude API** (5), **S29 automated testing** (6). These are the best candidates for shared Claude Code skills (`.claude/skills/`) so every agent works from the same instructions.
 
+### Where the skills and agents live
+
+Each agent is `.claude/agents/<agent-id>.md` and lists its skills in the `skills:` frontmatter field (the full skill text is preloaded when the agent starts). Each skill is `.claude/skills/<name>/SKILL.md`; its frontmatter `metadata` records the roster id and owner. `CLAUDE.md` explains how the team works.
+
+| Id | Skill folder | Owner |
+|---|---|---|
+| S01 | `.claude/skills/team-orchestration/` | orchestrator |
+| S02 | `.claude/skills/agent-authoring/` | meta-agent |
+| S03 | `.claude/skills/prompt-engineering-and-evals/` | meta-agent |
+| S04 | `.claude/skills/technical-writing/` | software-architect |
+| S05 | `.claude/skills/architecture-and-contracts/` | software-architect |
+| S06 | `.claude/skills/typescript/` | software-architect |
+| S07 | `.claude/skills/frontend-implementation/` | mobile-pwa-expert |
+| S08 | `.claude/skills/netlify-functions/` | netlify-engineer |
+| S09 | `.claude/skills/netlify-platform/` | netlify-engineer |
+| S10 | `.claude/skills/netlify-blobs/` | netlify-engineer |
+| S11 | `.claude/skills/env-and-secrets-config/` | netlify-engineer |
+| S12 | `.claude/skills/rest-integration/` | api-integration-expert |
+| S13 | `.claude/skills/open-meteo/` | api-integration-expert |
+| S14 | `.claude/skills/thecocktaildb/` | api-integration-expert |
+| S15 | `.claude/skills/mixology-and-pairing/` | mixology-expert |
+| S16 | `.claude/skills/responsible-drinking-content/` | mixology-expert |
+| S17 | `.claude/skills/claude-api-in-functions/` | agent-console-engineer |
+| S18 | `.claude/skills/github-rest-commits/` | agent-console-engineer |
+| S19 | `.claude/skills/approval-pipeline/` | agent-console-engineer |
+| S20 | `.claude/skills/pwa/` | mobile-pwa-expert |
+| S21 | `.claude/skills/apple-liquid-glass-visual-design/` | ui-designer-apple-liquid-glass |
+| S22 | `.claude/skills/apple-hig-interaction-design/` | ux-designer-apple-hig |
+| S23 | `.claude/skills/design-system-tokens/` | ui-designer-apple-liquid-glass |
+| S24 | `.claude/skills/accessibility-wcag22/` | ux-designer-apple-hig |
+| S25 | `.claude/skills/threat-modeling-and-web-security/` | security-expert |
+| S26 | `.claude/skills/auth-and-sessions/` | security-expert |
+| S27 | `.claude/skills/privacy-by-design/` | security-expert |
+| S28 | `.claude/skills/rate-limits-and-cost-control/` | security-expert |
+| S29 | `.claude/skills/automated-testing/` | qa-engineer |
+| S30 | `.claude/skills/security-testing/` | qa-engineer |
+| S31 | `.claude/skills/device-and-pwa-testing/` | qa-engineer |
+| S32 | `.claude/skills/web-performance/` | qa-engineer |
+| S33 | `.claude/skills/ci-cd-and-release/` | netlify-engineer |
+
+`S17` is named `claude-api-in-functions` (not `claude-api`) so it doesn't replace Claude Code's bundled `/claude-api` skill; `S27` and `S32` are `privacy-by-design` and `web-performance` for clearer names.
+
 ## 4. Roles considered and not added
 
 Only one extra role was added. The others are covered by existing agents:
@@ -140,7 +182,8 @@ Only one extra role was added. The others are covered by existing agents:
   * Any change to scoring or drink content: `mixology-expert`.
   * Any new or changed agent file: `meta-agent`, with the lead's approval.
 * **Agent Console guardrails apply to every agent:** agents propose, the human approves. Agents cannot edit `netlify/`, `netlify.toml`, `.github/`, `.claude/` or dependency files through the console; those changes go through a normal human-reviewed PR (see [04-agent-console.md](04-agent-console.md)).
-* **Personas:** Sable and Wren are set. `meta-agent` proposes personas for the others when it writes their agent files.
+* **Personas:** Sable and Wren are named by the lead. The other agents have a working-style personality in their `## Personality` section (shown by the Agent Console); `meta-agent` can propose names.
+* **Decisions:** all agents follow [decisions.md](decisions.md) (D1–D5).
 
 ## Sources
 

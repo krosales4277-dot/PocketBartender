@@ -129,7 +129,9 @@ On **Approve** the function (never the browser) does:
    * Commit message: `"[agent:<name>] <summary>\n\nProposal: <id>\nApproved-by: console"`.
 5. Store the commit SHA; status `committed`. Netlify sees the push to `main` and deploys. Show a link to the deploy list.
 
-**Safer variant (recommended once the app has users) (inference):** commit to a branch `agent/<proposalId>` and open a PR (needs `Pull requests: write` too). Netlify builds a Deploy Preview; the user checks it, then merges. Same Approve button, one more click, and broken changes never hit production directly. If branch protection is turned on for `main`, direct commits will be rejected and this variant becomes mandatory.
+**Decision D4 (see `decisions.md`): Approve commits straight to `main`.** So branch protection that blocks direct pushes must stay off for `main`, and every check above runs before the commit. Rollback = Netlify "publish previous deploy" + a revert commit.
+
+*Fallback, not the plan:* commit to a branch `agent/<proposalId>`, open a PR (would need `Pull requests: write`), check the Deploy Preview, then merge.
 
 ## 7. Security model
 
@@ -149,7 +151,7 @@ On **Approve** the function (never the browser) does:
 
 Options:
 
-* **Netlify Password Protection** — "available on all Pro plans", protects the whole site or previews with one shared password. Not suitable alone: the public app must stay open.
+* **Netlify Password Protection** — "available on all Pro plans" (we're on Free, decision D3), protects the whole site or previews with one shared password. Not suitable alone: the public app must stay open.
 * **Basic auth via custom `_headers`** — protects selected paths (e.g. `/console/*`) and allows multiple passwords. Protects static pages, but functions still need their own check **(inference)**. Check plan availability before relying on it.
 * **App-level gate (recommended) (inference):**
   * `POST /api/console/login` compares the password with `CONSOLE_PASSWORD_HASH` (Node `crypto.scrypt`, constant-time compare).
@@ -164,7 +166,7 @@ Options:
 Create a **fine-grained personal access token** (GitHub docs):
 
 * Resource owner: the account that owns the repo. Repository access: **Only select repositories → `PocketBartender`** ("You should choose the minimal repository access that meets your needs").
-* Permissions: **Contents: Read and write** (needed by "Create or update file contents", Git trees, commits and refs). Metadata: read is included automatically. Add **Pull requests: write** only if you use the PR variant. **Do not grant Workflows** — GitHub requires "Workflows (write)" to change `.github/workflows/*`, so leaving it out means even a mistaken approval can't alter CI.
+* Permissions: **Contents: Read and write** (needed by "Create or update file contents", Git trees, commits and refs). Metadata: read is included automatically. No Pull requests permission: Approve commits straight to `main` (decision D4). This token type is decision D2. **Do not grant Workflows** — GitHub requires "Workflows (write)" to change `.github/workflows/*`, so leaving it out means even a mistaken approval can't alter CI.
 * Expiration: 30–90 days (default is 30), rotate on a calendar reminder; revoke immediately if leaked.
 * Store only in Netlify as `GITHUB_TOKEN` (Functions scope, secret). "Treat your access tokens like passwords."
 * Limitations to know: fine-grained tokens can't act on repos where you're only an outside collaborator, or across multiple orgs.
@@ -175,12 +177,12 @@ Default deny. Proposed policy **(inference)**:
 
 ```ts
 const WRITE_ALLOW = [/^src\//, /^public\/(?!_headers$|_redirects$|sw\.js$)/, /^tests\//, /^docs\//, /^index\.html$/];
-const WRITE_DENY  = [/^netlify\//, /^netlify\.toml$/, /^\.github\//, /^\.claude\//, /^package(-lock)?\.json$/,
+const WRITE_DENY  = [/^netlify\//, /^netlify\.toml$/, /^\.github\//, /^\.claude\//, /^CLAUDE\.md$/, /^package(-lock)?\.json$/,
                      /^pnpm-lock\.yaml$/, /^yarn\.lock$/, /(^|\/)\.env/, /\.(pem|key|p12)$/i, /^node_modules\//];
 const READ_ALLOW  = [/^src\//, /^public\//, /^tests\//, /^docs\//, /^README\.md$/, /^index\.html$/, /^package\.json$/];
 ```
 
-Plus normalisation checks on every path: relative, no `..`, no leading `/`, no backslashes, no NUL/control chars, no URL-encoding tricks, case-sensitive match after `path.posix.normalize`, ≤ 200 chars. Per proposal: ≤ 10 files, ≤ 200 KB per file, UTF-8 text only. Content scan: reject if it contains secret-looking strings (`sk-ant-`, `github_pat_`, `ghp_`, `-----BEGIN`), `process.env`, or new external origins in `fetch(` that aren't TheCocktailDB **(inference; these are review flags, not a full sandbox)**. Changes to dependency files, functions, CI or agent definitions are done by a human in a normal PR.
+Plus normalisation checks on every path: relative, no `..`, no leading `/`, no backslashes, no NUL/control chars, no URL-encoding tricks, case-sensitive match after `path.posix.normalize`, ≤ 200 chars. Per proposal: ≤ 10 files, ≤ 200 KB per file, UTF-8 text only. Content scan: reject if it contains secret-looking strings (`sk-ant-`, `github_pat_`, `ghp_`, `-----BEGIN`), `process.env`, or new external origins in `fetch(` that aren't TheCocktailDB **(inference; these are review flags, not a full sandbox)**. Changes to dependency files, functions, CI, agent definitions, skills or `CLAUDE.md` are made by a human in a normal session.
 
 ### 7.5 No secrets in the browser
 
@@ -190,7 +192,7 @@ Plus normalisation checks on every path: relative, no `..`, no leading `/`, no b
 
 ### 7.6 Rate limits and cost caps
 
-* Netlify `config.rateLimit` (HTTP 429). On Free/Personal there are only **2 code-based rules per project** — spend them on `console-chat` (e.g. 20/min/IP) and `auth-login` (5/min/IP); protect the rest with the session check and a Blobs counter **(inference)**. Pro allows 5 rules.
+* Netlify `config.rateLimit` (HTTP 429). We stay on the **Free plan (decision D3)**, which allows only **2 code-based rules per project**. They go on **`/api/vision`** (public and costs Claude tokens, e.g. 10/min/IP) and **`/api/console/login`** (e.g. 5/min/IP). Console chat, jobs and proposals are already behind the session cookie, so they're limited by Blobs counters instead.
 * Per-day budget in Blobs: messages, jobs and estimated tokens (`usage.input_tokens + output_tokens` from each response); refuse with a friendly message when exceeded.
 * Bound `max_tokens` per call; low/medium effort for chat.
 * Set a monthly spend limit for the API key's workspace in the Claude Console **(inference)**.
