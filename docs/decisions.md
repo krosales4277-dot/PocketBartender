@@ -2,6 +2,28 @@
 
 Decisions made by the project lead. Newest first. Each entry says what was decided, what it changes, and where the details live.
 
+## 2026-11-28 — Launch defaults
+
+### D8. Defaults for the open product questions, accepted by the lead
+
+* **Decision (as given):** "accept whatever answer you need to launch this now you can either IBA classics or our own favourite counts. The reasons come from Lou's score and etc". The orchestrator proposed the defaults below and the lead accepted them as defaults on 2026-11-28.
+* **The defaults:**
+  1. **Today's top / most popular:** TheCocktailDB Premium `popular.php` when `COCKTAILDB_API_KEY` is a Premium key; otherwise a clearly labelled "Classic picks" list of IBA classics looked up by id, rotated daily (deterministic by date). Never show invented popularity numbers.
+  2. **Reasons:** generated from the mixology score inputs (coverage against My bar, IBA status, balance, the ingredient list), no weather term (D6), shown as plain statements derived from data. Score shown 0–100 by rescaling (raw ÷ max × 100); sort by raw score.
+  3. **Favourites of the week and month:** the user's own favourites, stored on the device (IndexedDB, with timestamps). No server counts: no personal data on the server and no public write endpoint to abuse.
+  4. **Sign-in scope (narrows D7):** public screens (home, drinks, How it works, Resources) work without signing in; `/api/drinks/*` is public, cached and rate-limited. `/api/vision` requires sign-in (it costs money). The Agent Console requires `super_admin`. D7's "every function checks the token" now reads: every function that costs money or changes code checks the token and role.
+  5. **Second Free-plan rate-limit rule:** `/api/drinks/*` (D3, D7 question 3).
+  6. **Role mechanism:** read `profiles.role` on every request (ADR 0001; D7 question 2).
+  7. **Approve:** sign-in within the last 5 minutes is mandatory. MFA for `super_admin` is recommended, not required for v1 (D7 question 4).
+  8. **Deploy Previews:** a separate Supabase preview project is recommended; previews must build and work without Supabase env vars (D7 question 5).
+  9. **Console chat `read_file`:** uses the same `GITHUB_TOKEN` (Contents read/write, this repo only) for now; a separate read-only token is a later improvement.
+  10. **Security and architecture additions:** `security-expert`'s write-deny additions to the console allow-list (`src/shared/**`, the service-worker source `sw/**`, `src/pages/console/**`, `docs/decisions.md`) and `software-architect`'s build-time checks are accepted.
+  11. **"/guide/":** link to https://mcp-api.netlify.app/guide/ from the Resources page.
+  12. **Account deletion (v1):** the app says "email us to delete your account", and the owner deletes it in the Supabase dashboard. Self-service deletion is a follow-up (D7 question 6).
+  13. **Anthropic spend:** the lead sets a monthly spend limit in the Claude Console; the README says how.
+* **Supersedes:** D7 open questions 1–6 (answered above); D3/D7 second-rule question (answered: `/api/drinks/*`).
+* **Owners:** `orchestrator` (record), `mixology-expert` (1–3), `security-expert` and `supabase-auth-engineer` (4, 6–10, 12), `netlify-engineer` (5, 8), `api-integration-expert` (1), `agent-console-engineer` (9).
+
 ## 2026-11-28 — Accounts and roles
 
 ### D7. Sign-in with Supabase Auth; only `super_admin` may use the Agent Console
@@ -89,13 +111,7 @@ Decisions made by the project lead. Newest first. Each entry says what was decid
 
 ## Still open
 
-* **From D7 (asked 2026-11-28):**
-  1. Must people sign in to use the drinks and photo features, or only for the Agent Console? (As written, every function checks the token, so yes.)
-  2. Role check: we chose reading `profiles.role` on every request (instant demotion, one extra call) over a custom access-token claim. Confirm.
-  3. Second Free-plan rate-limit rule: `/api/drinks/*` (proposed), or something else?
-  4. Approve step-up: sign-in within 5 minutes. Also require MFA (TOTP, `aal2`) for the `super_admin` account?
-  5. Deploy Previews: a separate Supabase project for previews, or allow `deploy-preview-*` redirect URLs on the production project?
-  6. Account deletion: how people delete their account (needed for the privacy notice).
+* ~~From D7 questions 1–6~~: answered by D8 (defaults accepted by the lead).
 
 * Whether to use a cheaper Claude model for the high-volume photo step (measure on a labelled photo set first).
 * Age-notice wording and the privacy notice for photos.

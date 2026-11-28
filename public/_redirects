@@ -1,0 +1,6 @@
+# SPA routes served by the app shell (status 200 = rewrite, URL stays the same).
+# Human-only file. Keep in sync with src/lib/routes.ts (checked by tests/unit/redirects.test.ts).
+# Anything else gets 404.html, so unknown /api/* paths never return the app's HTML.
+/snap        /index.html   200
+/bar         /index.html   200
+/settings    /index.html   200

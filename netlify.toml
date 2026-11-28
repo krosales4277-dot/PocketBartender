@@ -1,0 +1,14 @@
+# Pocket Bartender: Netlify site config. Human-only file (not editable from the Agent Console).
+# The build runs lint, typecheck and unit tests first, then vite build + service worker, then the
+# dist/ secret grep. It needs no environment variables. Docs: docs/03-architecture-netlify.md
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  # No functions yet (Phase 2/3). Rate limits live in each function's config, never here (D3).
+  directory = "netlify/functions"
+  node_bundler = "esbuild"

@@ -12,6 +12,9 @@
 | Netlify site, env vars `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (Builds + Functions), `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `INTERNAL_JOB_SECRET` (Functions, secret) | lead + `netlify-engineer` | `netlify env:list` shows names only, correct scopes |
 
 ## Phase 1: skeleton and CI
+
+> **Built 2026-11-28** (except shared contracts, deferred until the first endpoint). What exists and how to run it: `qa/phase-1.md`.
+
 | Task | Owner | Review |
 |---|---|---|
 | Vite + TypeScript app shell, routing, tab bar, manifest, service worker | `mobile-pwa-expert` | Sable, Wren, `qa-engineer` |

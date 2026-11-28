@@ -15,9 +15,11 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 | 5 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test pyramid, key cases, security tests, WCAG 2.2 AA checklist, CI outline |
 | 6 | [06-auth-and-roles.md](06-auth-and-roles.md) | Supabase sign-in (email, Google), the `profiles` table and RLS, the token + role check in every function, Approve re-sign-in, CSP, env vars, threat model (D7) |
 | 7 | [07-build-plan.md](07-build-plan.md) | The build, phase by phase, with owners and reviews |
+| — | [qa/phase-1.md](qa/phase-1.md) | What Phase 1 built (app shell, PWA, headers, CI), how to run the checks, TODO for Phase 2 |
+| — | [design/contrast.md](design/contrast.md) | Contrast results for the design tokens (tested on every build) |
 | — | [design/auth-flows.md](design/auth-flows.md) | Sign-in screens, states and copy |
 | — | [adr/](adr/) | Architecture decision records (0001: Supabase auth and roles) |
-| — | [decisions.md](decisions.md) | The lead's decisions (D1–D7) and what is still open |
+| — | [decisions.md](decisions.md) | The lead's decisions (D1–D8) and what is still open |
 | — | [expert-roster.md](expert-roster.md) | The 13 agents, their 35 skills, and who shares each skill |
 | — | [agent-brains.md](agent-brains.md) | Each agent's model (opus / sonnet / haiku) and why, first name, personality and knowledge folder |
 | — | [../knowledge/README.md](../knowledge/README.md) | Each agent's own knowledge: official-doc notes with sources, and worked examples that run (`knowledge/verify.sh`) |
@@ -36,6 +38,7 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 10. **Netlify Free plan (decided, D3):** 2 rate-limit rules: `/api/vision`, and (since D7 removed `/api/console/login`) proposed `/api/drinks/*`; console routes use Blobs counters.
 11. **No proxy for external articles (decided, D5):** drink-making articles (e.g. National Bartending) are plain outbound links.
 12. **No weather (decided, D6).**
+14. **Launch defaults (decided, D8):** Classic picks (IBA) unless a Premium key gives popular drinks; reasons from the score; favourites are local; public screens and `/api/drinks/*` work without sign-in; second rate-limit rule `/api/drinks/*`.
 13. **Accounts with Supabase Auth (decided, D7):** email/password or Google; `profiles.role` = `user` | `super_admin` with RLS; only `super_admin` can use the Agent Console; every function checks token and role. Partly supersedes D1 and D3. See [06-auth-and-roles.md](06-auth-and-roles.md).
 
 ## Decisions and open questions
