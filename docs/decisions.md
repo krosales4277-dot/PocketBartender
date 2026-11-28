@@ -21,6 +21,19 @@ Decisions made by the project lead. Newest first. Each entry says what was decid
   11. **"/guide/":** link to https://mcp-api.netlify.app/guide/ from the Resources page.
   12. **Account deletion (v1):** the app says "email us to delete your account", and the owner deletes it in the Supabase dashboard. Self-service deletion is a follow-up (D7 question 6).
   13. **Anthropic spend:** the lead sets a monthly spend limit in the Claude Console; the README says how.
+* **Follow-up choices made during the Wave 2 reviews (2026-11-28, under the lead's "accept whatever answer you need to launch this now"):**
+  * **Score scale (refines #2):** fixed scale, display = round(raw ÷ 121 × 100) clamped 0–100 (121 = 100 coverage + 10 exact + 6 IBA + 5 balance), so a drink's score never changes with the list. Sort by raw. Bands: Great ≥ 80, Good ≥ 40, Partial below.
+  * **Classic picks:** an explicit IBA name → TheCocktailDB id table, looked up by id only. Names with no record are dropped (Brandy Crusta, Hanky Panky, Vieux Carré); Martinez = 17256.
+  * **Allergen keywords** include Worcestershire (fish) as well as dairy, egg and nuts. An unknown `strAlcoholic` is shown as "Alcoholic" (safe side).
+  * **Agent Console URLs:** `/console`, `/console/agents/:id`, `/console/proposals/:id`; the page is titled "Agents". Tab bar hidden on console chat and proposal pages. Visible tab label stays "Favourites".
+  * **No background jobs in v1:** console work is streamed chat with a `continue` event plus `propose_change`. No `console-jobs` / `agent-run-background` functions and no `INTERNAL_JOB_SECRET`. Revisit in v1.1.
+  * **Claude limits:** chat `max_tokens` 8,000 per call, effort `low`; history ≤ 40 messages, ≤ 32 KB each, ≤ 160 KB total, rejected (400) when over. Server-side refusal fallback on. Unknown model alias → refused, never a silent fallback.
+  * **Budget:** Blobs store `budgets`; `DAILY_TOKEN_BUDGET` is required — missing/invalid → 503 `budget_not_configured` (fail closed); used up → 429 with `Retry-After`; `/api/vision` may use at most 70 % of the daily budget; per-user daily counters for vision and the console.
+  * **`GITHUB_API_URL`** (test-only) is honoured only under `netlify dev` and only for loopback hosts; the SDK base URLs are fixed in code.
+  * **Build guards:** a final build step fails when any tracked file changed during the build (agent-written tests run in the build); function code gets its own typecheck; a sandboxed test run is prototyped before Approve is switched on in production.
+  * **Browser auth client:** `@supabase/auth-js` (`AuthClient`) instead of `@supabase/supabase-js`, whose bundle contains the literal `sb_secret_`; the unused `@supabase/supabase-js` dependency is removed. The owner's `super_admin` grant requires a confirmed email.
+  * **Google sign-in button** uses Google's "G" mark per Google's branding guidelines.
+  * **Production builds without Supabase** still succeed (sign-in shows "not set up yet") until the lead finishes the Supabase runbook.
 * **Supersedes:** D7 open questions 1–6 (answered above); D3/D7 second-rule question (answered: `/api/drinks/*`).
 * **Owners:** `orchestrator` (record), `mixology-expert` (1–3), `security-expert` and `supabase-auth-engineer` (4, 6–10, 12), `netlify-engineer` (5, 8), `api-integration-expert` (1), `agent-console-engineer` (9).
 
