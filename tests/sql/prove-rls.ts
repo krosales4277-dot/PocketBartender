@@ -30,7 +30,11 @@ function pgBin(name: string): string | null {
 /** The grant SQL is copied out of the runbook, so the exact text the lead pastes is the text we prove. */
 function runbookSql(marker: string): string {
   const md = readFileSync(RUNBOOK, "utf8");
-  const blocks = [...md.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1] ?? "");
+  // Blocks may be indented (inside a numbered list): strip the fence's indentation from every line.
+  const blocks = [...md.matchAll(/^([ \t]*)```sql\n([\s\S]*?)^\1```/gm)].map((m) => {
+    const indent = m[1] ?? "";
+    return (m[2] ?? "").split("\n").map((l) => (l.startsWith(indent) ? l.slice(indent.length) : l)).join("\n");
+  });
   const block = blocks.find((b) => b.startsWith(`-- ${marker}`));
   assert.ok(block, `runbook has a sql block starting with "-- ${marker}"`);
   return block;
@@ -96,6 +100,16 @@ try {
   ok(`insert into auth.users (id, email) values ('${A}', 'a@example.com')`);
   ok(`insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values ('${B}', 'b@example.com', '{"role":"super_admin"}', '{"role":"super_admin"}')`);
   assert.equal(ok(`select string_agg(role, ',' order by id) from public.profiles`), "user,user", "trigger creates 'user' profiles; metadata ignored"); check();
+
+  // The runbook's check query and backfill (for accounts created before the migration) work as documented.
+  assert.equal(ok(runbookSql("check-profiles")), "t|1|authenticated:SELECT", "runbook check query"); check();
+  ok("alter table auth.users disable trigger on_auth_user_created");
+  ok(`insert into auth.users (id, email, raw_user_meta_data) values ('33333333-3333-4333-8333-333333333333', 'c@example.com', '{"role":"super_admin"}')`);
+  ok("alter table auth.users enable trigger on_auth_user_created");
+  ok(runbookSql("backfill-profiles"));
+  ok(runbookSql("backfill-profiles")); // idempotent
+  assert.equal(ok(`select string_agg(role, ',' order by id) from public.profiles`), "user,user,user", "backfill adds 'user' rows only"); check();
+  ok(`delete from auth.users where id = '33333333-3333-4333-8333-333333333333'`);
 
   // Reads: own row only; anon nothing.
   assert.equal(ok(as("authenticated", A, "select id || ':' || role from public.profiles")), `${A}:user`); check();
