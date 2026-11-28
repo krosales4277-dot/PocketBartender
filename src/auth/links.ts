@@ -64,7 +64,7 @@ export function parseAuthLink(href: string, page: AuthPage): ParsedLink {
 /** Only same-site app paths may be used as the "go back to" target after sign-in. */
 export function safeNextPath(value: unknown): string {
   if (typeof value !== "string") return "/";
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f]/.test(value)) return "/";
+  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || [...value].some((c) => c.charCodeAt(0) < 0x20 || c === "\u007f")) return "/";
   if (value.startsWith("/auth/") || value.startsWith("/api/") || value.length > 200) return "/";
   return value;
 }

@@ -147,6 +147,8 @@ const CODE_FLAGS: readonly (readonly [RegExp, string])[] = [
   [/\.(?:inner|outer)HTML\b|\binsertAdjacentHTML\b|\bdocument\s*\.\s*write(?:ln)?\s*\(|\bcreateContextualFragment\b/, "raw HTML sink (XSS)"],
   [/\bserviceWorker\s*\.\s*register\s*\(|\bimportScripts\s*\(/, "registers or extends a service worker"],
   [/\bcreateClient\s*\(/, "creates an API client (the Supabase client lives only in src/lib/supabase.ts)"],
+  // Allowed: import("x"), import('x'), import(`./views/${name}`) (relative, so the bundler bounds it).
+  [/\bimport\s*\(\s*(?!(?:"[^"\n]*"|'[^'\n]*'|`\.\.?\/[^`\n]*`)\s*[,)])/, "dynamic import with a computed specifier"],
 ];
 
 /** Things that weaken or abuse the test suite. Checked only in test files. Tests run during the Netlify build. */
@@ -161,6 +163,7 @@ const TEST_FLAGS: readonly (readonly [RegExp, string])[] = [
     /\b(?:writeFile|writeFileSync|appendFile|appendFileSync|rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rename|renameSync|mkdir|mkdirSync|copyFile|copyFileSync|cp|cpSync|symlink|symlinkSync|createWriteStream|truncate|truncateSync)\s*\(/,
     "writes or deletes files during the build",
   ],
+  [/\brequire\s*\(|\bcreateRequire\b|\bglobalThis\s*\[|\bprocess\s*\.\s*(?:binding|dlopen)\b/, "loads modules or globals indirectly"],
 ];
 
 const PROSE_FILE = /\.(md|markdown|txt)$/i;

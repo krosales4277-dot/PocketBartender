@@ -64,7 +64,7 @@ export function messageForError(err: unknown, online: boolean, context: "sign-in
   if (!online) return { target: "form", text: COPY.offline };
   const e = (typeof err === "object" && err !== null ? err : {}) as ErrorLike;
   const code = typeof e.code === "string" ? e.code : "";
-  const status = typeof e.status === "number" ? e.status : 0;
+  const status = typeof e.status === "number" ? e.status : -1; // -1 = unknown (not a network failure)
   switch (code) {
     case "invalid_credentials":
       return { target: "password", text: context === "reauth" ? COPY.reauthFailed : COPY.invalidCredentials };

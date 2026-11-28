@@ -13,7 +13,10 @@
 // bundle contains the literal secret-key prefix in its key-format check, which our dist secret grep
 // (scripts/check-secrets.mjs) rightly fails on. The options below mirror what createClient() passes to
 // the auth client in supabase-js 2.119.2 (src/SupabaseClient.ts _initSupabaseAuthClient).
-import { AuthClient, type Session } from "@supabase/auth-js";
+import { AuthClient, type GoTrueClient, type Session } from "@supabase/auth-js";
+
+/** The browser auth client type (AuthClient is a value alias of GoTrueClient in auth-js). */
+export type BrowserAuth = GoTrueClient;
 
 export interface BrowserAuthConfig {
   url: string;
@@ -46,10 +49,10 @@ export function isPublishableKey(key: string): boolean {
   } catch { return false; }
 }
 
-let client: AuthClient | null | undefined;
+let client: BrowserAuth | null | undefined;
 
 /** The shared auth client, or null when sign-in isn't configured for this build. */
-export function getAuth(): AuthClient | null {
+export function getAuth(): BrowserAuth | null {
   if (client !== undefined) return client;
   const cfg = readBrowserConfig({
     VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
@@ -63,7 +66,7 @@ export function isAuthConfigured(): boolean {
   return getAuth() !== null;
 }
 
-function createAuthClient(cfg: BrowserAuthConfig): AuthClient {
+function createAuthClient(cfg: BrowserAuthConfig): BrowserAuth {
   const ref = new URL(cfg.url).hostname.split(".")[0] ?? "local";
   return new AuthClient({
     url: `${cfg.url}/auth/v1`,

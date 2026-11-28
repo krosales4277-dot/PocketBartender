@@ -11,9 +11,20 @@ import {
   contentFlags,
   denyReason,
 } from "../../netlify/functions/_shared/allowlist";
+import { WRITE_MUST_ALLOW, WRITE_MUST_DENY } from "../../src/shared/contracts/allowlist-vectors";
 
 // Built at runtime so this file never contains a full secret-shaped string itself.
 const fake = (prefix: string) => `${prefix}${"A1b2C3d4E5f6G7h8".repeat(2)}`;
+
+describe("software-architect's shared vectors (src/shared/contracts/allowlist-vectors.ts)", () => {
+  it.each(WRITE_MUST_DENY.map((p) => [JSON.stringify(p), p]))("denies %s", (_label, p) => {
+    expect(checkPath(p)).not.toBeNull();
+    expect(checkProposal({ files: [{ path: p, action: "update", content: "x" }] }).ok).toBe(false);
+  });
+  it.each(WRITE_MUST_ALLOW)("allows %s", (p) => {
+    expect(checkPath(p)).toBeNull();
+  });
+});
 
 describe("checkPath: allowed paths", () => {
   it.each([
@@ -264,6 +275,14 @@ describe("contentFlags", () => {
     expect(contentFlags('<script type="module" src="/src/main.ts"></script>', "index.html")).toEqual([]);
   });
 
+  it("flags computed dynamic imports but not literal ones", () => {
+    expect(contentFlags("const v = await import(`./views/${name}`);", "src/a.ts")).toEqual([]);
+    expect(contentFlags("const v = await import('./views/home');", "src/a.ts")).toEqual([]);
+    expect(contentFlags("const v = await import(url);", "src/a.ts")).toEqual(["dynamic import with a computed specifier"]);
+    expect(contentFlags("const v = await import('node:' + n);", "src/a.ts")).toEqual(["dynamic import with a computed specifier"]);
+    expect(contentFlags("const v = await import(`node:${n}`);", "src/a.ts")).toEqual(["dynamic import with a computed specifier"]);
+  });
+
   it("flags raw HTML sinks, service-worker registration and new API clients", () => {
     expect(contentFlags("el.innerHTML = recipe.strInstructions;", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
     expect(contentFlags("el.insertAdjacentHTML('beforeend', s)", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
@@ -307,6 +326,10 @@ describe("contentFlags", () => {
     ]);
     expect(t("await rm('dist', { recursive: true })")).toEqual(["writes or deletes files during the build"]);
     expect(t("import { execSync } from 'node:child_process';")).toEqual(["runs other processes during the build"]);
+    expect(t("const m = require('fs');")).toEqual(["loads modules or globals indirectly"]);
+    expect(t("const g = globalThis['proc' + 'ess'];")).toEqual(["loads modules or globals indirectly"]);
+    expect(t("const fs = await import('node:' + name);")).toEqual(["dynamic import with a computed specifier"]);
+    expect(t("const m = await vi.importActual('../../src/lib/match');")).toEqual([]);
     expect(t("const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');")).toEqual([]);
   });
 

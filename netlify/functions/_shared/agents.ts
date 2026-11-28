@@ -88,6 +88,11 @@ export function parseFrontmatter(source: string): { data: Record<string, Frontma
       list.push(unquote(item[1] ?? ""));
       continue;
     }
+    if (/^\s+[A-Za-z_][A-Za-z0-9_-]*:(\s|$)/.test(raw)) {
+      // Nested map (e.g. skills' `metadata:`): not used by the console, so skip its entries.
+      if (listKey === null) throw new FrontmatterError("nested key without a parent");
+      continue;
+    }
     const kv = /^([A-Za-z_][A-Za-z0-9_-]*):(?:\s+(.*))?$/.exec(raw);
     if (!kv || kv[1] === undefined) throw new FrontmatterError("unsupported frontmatter line");
     const key = kv[1];
