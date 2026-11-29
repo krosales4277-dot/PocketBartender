@@ -3,7 +3,7 @@
 import type { Config } from "@netlify/functions";
 import { AgentCard, AgentsResponse } from "../../src/shared/contracts/console";
 import { ERROR_STATUS, errorBody, type ErrorCode } from "../../src/shared/contracts/errors";
-import { listAgentCards, type AgentSourceOptions } from "./_shared/agents";
+import { consoleDisabledResponse, consoleEnabled, listAgentCards, type AgentSourceOptions } from "./_shared/agents";
 import { authErrorResponse, requireSuperAdmin, type GuardOptions } from "./_shared/auth";
 
 // No rateLimit: the Free plan's two rules are /api/vision and /api/drinks/* (D3, D8 #5).
@@ -11,14 +11,16 @@ export const config: Config = { path: "/api/console/agents", method: ["GET"] };
 
 const HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
-export type AgentsDeps = { auth: GuardOptions; agents: AgentSourceOptions; log: (m: string) => void };
-const realDeps = (): AgentsDeps => ({ auth: {}, agents: {}, log: (m) => console.error(m) });
+export type AgentsDeps = { env: Record<string, string | undefined>; auth: GuardOptions; agents: AgentSourceOptions; log: (m: string) => void };
+const realDeps = (): AgentsDeps => ({ env: process.env, auth: {}, agents: {}, log: (m) => console.error(m) });
 
 function error(code: ErrorCode, message: string): Response {
   return new Response(JSON.stringify(errorBody(code, message)), { status: ERROR_STATUS[code], headers: HEADERS });
 }
 
 export async function handle(req: Request, deps: AgentsDeps = realDeps()): Promise<Response> {
+  // Kill switch first: before auth and before any I/O (staged release).
+  if (!consoleEnabled(deps.env)) return consoleDisabledResponse();
   if (req.method !== "GET") return error("method_not_allowed", "Use GET.");
   try {
     await requireSuperAdmin(req, deps.auth);

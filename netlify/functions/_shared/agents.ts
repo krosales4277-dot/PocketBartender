@@ -339,3 +339,30 @@ async function readCapped(file: string, maxBytes: number): Promise<{ text: strin
     return null;
   }
 }
+
+// ---------- staged release kill switch (lead decision, Wave 3) ----------
+/**
+ * Marker header on the "console is switched off" response. The contract has no `console_disabled` code yet,
+ * so the body uses `upstream_unavailable` and the UI tells the states apart by this header.
+ */
+export const CONSOLE_STATE_HEADER = "x-pb-console-state";
+
+/** Every console function answers only when CONSOLE_ENABLED is exactly "true" (checked before auth or any I/O). */
+export function consoleEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.CONSOLE_ENABLED === "true";
+}
+
+export function consoleDisabledResponse(): Response {
+  return new Response(
+    JSON.stringify({ error: { code: "upstream_unavailable", message: "The Agents page isn't switched on yet." } }),
+    {
+      status: 502,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        [CONSOLE_STATE_HEADER]: "disabled",
+      },
+    },
+  );
+}

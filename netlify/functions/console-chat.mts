@@ -11,7 +11,7 @@ import type { Config } from "@netlify/functions";
 import { z } from "zod";
 import { parseChatRequest } from "../../src/shared/contracts/console";
 import { ERROR_STATUS, errorBody, type ErrorCode } from "../../src/shared/contracts/errors";
-import { loadAgentForChat, type AgentSourceOptions } from "./_shared/agents";
+import { consoleDisabledResponse, consoleEnabled, loadAgentForChat, type AgentSourceOptions } from "./_shared/agents";
 import { authErrorResponse, requireConsoleWrite, type ConsoleWriteOptions } from "./_shared/auth";
 import {
   BudgetError, budgetErrorMessage, budgetErrorResponse, budgetsStore, countUserCall, readDailyBudget, reserveTokens, settleTokens,
@@ -72,6 +72,8 @@ export function toolLabel(name: string, input: unknown): string {
 
 export async function handle(req: Request, deps: ChatDeps = realDeps()): Promise<Response> {
   const started = deps.now();
+  // Kill switch first: before auth and before any Claude, GitHub or Blobs call (staged release).
+  if (!consoleEnabled(deps.env)) return consoleDisabledResponse();
   let auth;
   try {
     auth = await requireConsoleWrite(req, deps.auth);
