@@ -26,9 +26,12 @@ export function linkButton(label: string, href: string, cls = "btn btn-secondary
 }
 
 /** Outbound link (D5): new tab, noopener noreferrer, says it opens elsewhere, external-link icon. Never fetched by the app. */
-export function externalLink(text: string, url: string, hint: string = COPY.opensBrowser, host = true): HTMLAnchorElement {
+export function externalLink(text: string, url: string, hint: string = COPY.opensBrowser, mode: "visible" | "hidden" | "none" = "visible", host = true): HTMLAnchorElement {
   const a = h("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "ext-link" },
-    text, " ", h("span", { class: "visually-hidden" }, `(${hint})`), svgIcon("external-link", "s"));
+    text,
+    mode === "visible" ? ` (${hint})` : null,
+    mode === "hidden" ? h("span", { class: "visually-hidden" }, ` (${hint})`) : null,
+    " ", svgIcon("external-link", "s"));
   if (host) a.append(h("span", { class: "ext-host" }, ` ${new URL(url).hostname.replace(/^www\./, "")}`));
   return a;
 }

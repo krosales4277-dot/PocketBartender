@@ -31,10 +31,11 @@ export class ClaudeNotConfiguredError extends Error {
  * ANTHROPIC_BASE_URL nor any other credential source on the host is used. SDK retries (2) stay on;
  * every call passes a timeout that ends before the function limit.
  */
-export function createAnthropicClient(env: Record<string, string | undefined> = process.env): Anthropic {
+export function createAnthropicClient(env: Record<string, string | undefined> = process.env, fetchImpl?: typeof fetch): Anthropic {
   const apiKey = env.ANTHROPIC_API_KEY?.trim() ?? "";
   if (!apiKey) throw new ClaudeNotConfiguredError();
-  return new Anthropic({ apiKey, authToken: null, baseURL: ANTHROPIC_API_BASE_URL, maxRetries: 2 });
+  // fetchImpl is for tests only (a fake transport); the base URL stays fixed either way.
+  return new Anthropic({ apiKey, authToken: null, baseURL: ANTHROPIC_API_BASE_URL, maxRetries: 2, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
 }
 
 // ---------- fixed settings ----------
@@ -168,6 +169,22 @@ export const CONSOLE_TOOLS: Anthropic.Beta.BetaTool[] = [
     eager_input_streaming: true,
   },
 ];
+
+// ---------- read allow-list (read_file) ----------
+const READ_ALLOW: readonly RegExp[] = [/^src\//, /^public\//, /^tests\//, /^docs\//, /^README\.md$/, /^index\.html$/, /^package\.json$/];
+
+/**
+ * Paths read_file may read (docs/04-agent-console.md §7.4 READ_ALLOW), default deny. Same character and
+ * normalisation rules as the write allow-list; no hidden files or folders, no env or key files.
+ */
+export function isReadAllowed(p: unknown): p is string {
+  if (typeof p !== "string" || p.length === 0 || p.length > 200) return false;
+  if (!/^[A-Za-z0-9._/-]+$/.test(p) || p.startsWith("/") || p.endsWith("/")) return false;
+  const segs = p.split("/");
+  if (segs.some((s) => s === "" || s === "." || s === ".." || s.startsWith("."))) return false;
+  if (/\.(pem|key|p12|pfx|jks|keystore)$/i.test(p) || /^env(\.|$)/i.test(segs[segs.length - 1] ?? "")) return false;
+  return READ_ALLOW.some((r) => r.test(p));
+}
 
 // ---------- request builder ----------
 export class ModelNotAllowedError extends Error {

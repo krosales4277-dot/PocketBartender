@@ -1,19 +1,20 @@
-// The sign-in sheet: one component, several modes (docs/design/auth-flows.md, docs/design/app-flows.md §9).
+// The sign-in sheet: one component, seven modes (docs/design/auth-flows.md, docs/design/app-flows.md §9).
 //   mountAuth(el, { mode, reason, onSignedIn, onCancel })
 // The caller owns the container (a <dialog> sheet, a page card…); this fills it and manages focus inside.
-// Modes: sign-in · sign-up · reset (forgot password) · resend (new confirmation link) · reauth (Approve) ·
-// account (signed-in state with Sign out). "check-email" is shown after sign-up.
+// Modes: sign-in · sign-up · reset (forgot password) · check-email (after sign-up) · reset-sent (after forgot) ·
+// resend ("Confirm your email": send the confirmation link again) · reauth (Approve, "Confirm it's you").
+// "account" (signed-in state with Sign out) is an extra helper mode for hosts that want it.
 // Security: publishable key only (src/lib/supabase.ts), PKCE, sign-up/reset copy identical for known and
 // unknown emails, no raw Supabase messages, sign-out on this device only.
 import "./auth.css";
 import type { GoTrueClient as AuthClient, Session } from "@supabase/auth-js";
 import { h } from "../lib/dom";
 import { getAuth } from "../lib/supabase";
-import { COPY, REASONS, messageForError, validateEmail, validateNewPassword, type Reason } from "./messages";
+import { BUSY, COPY, REASONS, messageForError, validateEmail, validateNewPassword, type Reason } from "./messages";
 import { redirectUrl, rememberNext } from "./links";
-import { divider, field, googleButton, linkButton, liveRegion, setBusy, showError } from "./ui";
+import { busyLock, button, divider, field, googleButton, linkButton, liveRegion, showError, type LiveRegion } from "./ui";
 
-export type AuthMode = "sign-in" | "sign-up" | "reset" | "resend" | "reauth" | "account" | "check-email";
+export type AuthMode = "sign-in" | "sign-up" | "reset" | "resend" | "reauth" | "account" | "check-email" | "reset-sent";
 
 export interface MountAuthOptions {
   mode?: AuthMode;
@@ -40,10 +41,11 @@ const TITLES: Record<AuthMode, string> = {
   "sign-in": "Sign in",
   "sign-up": "Create account",
   reset: "Reset password",
-  resend: "Send a new link",
+  resend: COPY.confirmTitle,
   reauth: COPY.reauthTitle,
   account: "Account",
   "check-email": COPY.checkEmailTitle,
+  "reset-sent": COPY.resetSentTitle,
 };
 
 const online = () => (typeof navigator === "undefined" ? true : navigator.onLine);
@@ -57,6 +59,7 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
 
   const root = h("div", { class: "auth-sheet" });
   el.replaceChildren(root);
+  const lock = busyLock(root);
 
   function header(title: string): HTMLElement[] {
     const nodes: HTMLElement[] = [];
@@ -73,6 +76,7 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
     if (destroyed) return;
     if (!auth) {
       root.replaceChildren(...header("Sign in"), h("p", { class: "auth-body" }, COPY.notConfigured));
+      if (focus) root.querySelector<HTMLElement>(".auth-title")?.focus();
       return;
     }
     const live = liveRegion();
@@ -83,10 +87,13 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
       case "sign-up": body = signUpBody(auth, live); break;
       case "reset": body = emailOnlyBody(auth, live, "reset"); break;
       case "resend": body = emailOnlyBody(auth, live, "resend"); break;
-      case "check-email": body = checkEmailBody(); break;
+      case "check-email": body = sentBody(COPY.checkEmail(email), true); break;
+      case "reset-sent": body = sentBody(COPY.resetSent(email), false); break;
       case "account": body = []; void accountBody(auth, live); break;
     }
-    const reason = mode === "reauth" ? COPY.reauthBody : opts.reason && (mode === "sign-in" || mode === "sign-up") ? REASONS[opts.reason] : null;
+    const reason = mode === "reauth" ? COPY.reauthBody
+      : mode === "resend" ? COPY.resendBody
+      : opts.reason && (mode === "sign-in" || mode === "sign-up") ? REASONS[opts.reason] : null;
     root.replaceChildren(...header(TITLES[mode]), ...(reason ? [h("p", { class: "auth-body" }, reason)] : []), live.el, ...body);
     if (focus) root.querySelector<HTMLElement>(".auth-title")?.focus();
   }
@@ -96,20 +103,29 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
     render(true);
   }
 
-  function google(live: ReturnType<typeof liveRegion>, a: AuthClient): void {
+  function google(btn: HTMLButtonElement, live: LiveRegion, a: AuthClient): void {
+    if (lock.busy) return;
     if (!online()) { live.say(COPY.offline, "error"); return; }
     rememberNext(window.sessionStorage, opts.returnTo ?? window.location.pathname + window.location.search);
+    // Locked until the browser leaves for Google; unlocked again only if starting the round trip failed.
+    const unlock = lock.lock(btn, COPY.googleOpening);
     // Default scopes only; we never use Google's own tokens. The browser navigates away on success.
     void a.signInWithOAuth({ provider: "google", options: { redirectTo: redirectUrl(origin(), "callback") } })
-      .then(({ error }) => { if (error) live.say(COPY.googleFailed, "error"); })
-      .catch(() => live.say(COPY.googleFailed, "error"));
+      .then(({ error }) => { if (error) { unlock(); live.say(COPY.googleFailed, "error"); } })
+      .catch(() => { unlock(); live.say(COPY.googleFailed, "error"); });
   }
 
-  function signInBody(a: AuthClient, live: ReturnType<typeof liveRegion>, reauth: boolean): HTMLElement[] {
+  function googleRow(live: LiveRegion, a: AuthClient): HTMLElement[] {
+    const g = googleButton(() => google(g, live, a));
+    return [g, divider()];
+  }
+
+  function signInBody(a: AuthClient, live: LiveRegion, reauth: boolean): HTMLElement[] {
     const emailF = field({ label: "Email", type: "email", autocomplete: "email", value: email, readOnly: reauth && !!email });
     const passF = field({ label: "Password", type: "password", autocomplete: "current-password" });
-    const submit = h("button", { type: "submit", class: "btn btn-primary auth-wide" }, "Sign in");
-    const resend = h("button", { type: "button", class: "btn btn-secondary auth-wide", hidden: true }, "Resend link");
+    const submit = button("Sign in", "btn btn-primary auth-wide", "submit");
+    const resend = button("Resend link", "btn btn-secondary auth-wide");
+    resend.hidden = true;
     const form = h("form", { class: "auth-form", novalidate: true }, emailF.wrap, passF.wrap, submit, resend);
     resend.addEventListener("click", () => { email = emailF.input.value.trim(); setMode("resend"); });
 
@@ -121,9 +137,10 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
       if (bad) { showError(bad, { email: emailF, password: passF }, live); return; }
       if (!online()) { live.say(COPY.offline, "error"); return; }
       email = v;
-      setBusy(form, true);
+      const unlock = lock.lock(submit, BUSY.signIn, form);
       a.signInWithPassword({ email: v, password: passF.input.value })
         .then(({ data, error }) => {
+          unlock();
           if (error || !data.session) {
             const ui = messageForError(error, online(), reauth ? "reauth" : "sign-in");
             showError(ui, { email: emailF, password: passF }, live);
@@ -133,8 +150,7 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
           passF.input.value = "";
           opts.onSignedIn?.(data.session);
         })
-        .catch((e: unknown) => showError(messageForError(e, online(), "sign-in"), {}, live))
-        .finally(() => setBusy(form, false));
+        .catch((e: unknown) => { unlock(); showError(messageForError(e, online(), "sign-in"), {}, live); });
     });
 
     // For reauth, prefill the signed-in email so the person only types the password.
@@ -145,7 +161,7 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
       });
     }
 
-    const nodes: HTMLElement[] = [googleButton(() => google(live, a)), divider(), form];
+    const nodes: HTMLElement[] = [...googleRow(live, a), form];
     if (!reauth) {
       nodes.push(h("div", { class: "auth-links" },
         linkButton("Forgot password?", () => { email = emailF.input.value.trim(); setMode("reset"); }),
@@ -154,10 +170,10 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
     return nodes;
   }
 
-  function signUpBody(a: AuthClient, live: ReturnType<typeof liveRegion>): HTMLElement[] {
+  function signUpBody(a: AuthClient, live: LiveRegion): HTMLElement[] {
     const emailF = field({ label: "Email", type: "email", autocomplete: "email", value: email });
     const passF = field({ label: "Password", type: "password", autocomplete: "new-password", hint: COPY.passwordRule });
-    const submit = h("button", { type: "submit", class: "btn btn-primary auth-wide" }, "Create account");
+    const submit = button("Create account", "btn btn-primary auth-wide", "submit");
     const form = h("form", { class: "auth-form", novalidate: true }, emailF.wrap, passF.wrap, submit);
     // Inline password rule after the first blur (design: "as they type after first blur").
     let touched = false;
@@ -172,9 +188,10 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
       if (bad) { showError(bad, { email: emailF, password: passF }, live); return; }
       if (!online()) { live.say(COPY.offline, "error"); return; }
       email = v;
-      setBusy(form, true);
+      const unlock = lock.lock(submit, BUSY.create, form);
       a.signUp({ email: v, password: passF.input.value, options: { emailRedirectTo: redirectUrl(origin(), "confirm") } })
         .then(({ data, error }) => {
+          unlock();
           if (error && error.code !== "user_already_exists") {
             // Weak password and rate limits are safe to show; anything else gets generic copy.
             showError(messageForError(error, online()), { email: emailF, password: passF }, live);
@@ -185,17 +202,16 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
           if (data.session) opts.onSignedIn?.(data.session);
           else setMode("check-email");
         })
-        .catch((e: unknown) => showError(messageForError(e, online()), {}, live))
-        .finally(() => setBusy(form, false));
+        .catch((e: unknown) => { unlock(); showError(messageForError(e, online()), {}, live); });
     });
 
-    return [googleButton(() => google(live, a)), divider(), form,
+    return [...googleRow(live, a), form,
       h("div", { class: "auth-links" }, linkButton("Already have an account? Sign in", () => { email = emailF.input.value.trim(); setMode("sign-in"); }))];
   }
 
-  function emailOnlyBody(a: AuthClient, live: ReturnType<typeof liveRegion>, kind: "reset" | "resend"): HTMLElement[] {
+  function emailOnlyBody(a: AuthClient, live: LiveRegion, kind: "reset" | "resend"): HTMLElement[] {
     const emailF = field({ label: "Email", type: "email", autocomplete: "email", value: email });
-    const submit = h("button", { type: "submit", class: "btn btn-primary auth-wide" }, kind === "reset" ? "Send reset link" : "Send a new link");
+    const submit = button(kind === "reset" ? "Send reset link" : "Resend link", "btn btn-primary auth-wide", "submit");
     const form = h("form", { class: "auth-form", novalidate: true }, emailF.wrap, submit);
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
@@ -205,50 +221,53 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
       if (bad) { showError(bad, { email: emailF }, live); return; }
       if (!online()) { live.say(COPY.offline, "error"); return; }
       email = v;
-      setBusy(form, true);
+      const unlock = lock.lock(submit, BUSY.send, form);
       const call = kind === "reset"
         ? a.resetPasswordForEmail(v, { redirectTo: redirectUrl(origin(), "reset") })
         : a.resend({ type: "signup", email: v, options: { emailRedirectTo: redirectUrl(origin(), "confirm") } });
       call
         .then(({ error }) => {
-          // Rate limits are worth telling; otherwise the same message whether or not the account exists.
+          unlock();
+          // Rate limits and outages are worth telling; otherwise the same message whether or not the account exists.
           if (error && messageForError(error, online()).text === COPY.tooManyTries) { live.say(COPY.tooManyTries, "error"); return; }
           if (error && (error.status ?? 0) >= 500) { live.say(COPY.unavailable, "error"); return; }
-          live.say(kind === "reset" ? COPY.resetSent(v) : COPY.resent);
+          if (kind === "reset") setMode("reset-sent");
+          else live.say(COPY.resent, "ok");
         })
-        .catch((e: unknown) => showError(messageForError(e, online()), {}, live))
-        .finally(() => setBusy(form, false));
+        .catch((e: unknown) => { unlock(); showError(messageForError(e, online()), {}, live); });
     });
     return [form, h("div", { class: "auth-links" }, linkButton("Back to sign in", () => { email = emailF.input.value.trim(); setMode("sign-in"); }))];
   }
 
-  function checkEmailBody(): HTMLElement[] {
+  /** "Check your email" (after sign-up) and "Reset link sent". No "Open Mail" button (AC-SHEET-7). */
+  function sentBody(text: string, afterSignUp: boolean): HTMLElement[] {
     return [
-      h("p", { class: "auth-body" }, COPY.checkEmail(email)),
+      h("p", { class: "auth-body" }, text),
       h("div", { class: "auth-links" },
-        linkButton("Use a different email", () => setMode("sign-up")),
-        linkButton("Resend link", () => setMode("resend"))),
+        ...(afterSignUp ? [linkButton("Use a different email", () => setMode("sign-up"))] : []),
+        linkButton("Back to sign in", () => setMode("sign-in"))),
     ];
   }
 
-  async function accountBody(a: AuthClient, live: ReturnType<typeof liveRegion>): Promise<void> {
+  async function accountBody(a: AuthClient, live: LiveRegion): Promise<void> {
     const { data } = await a.getSession().catch(() => ({ data: { session: null } }));
     if (destroyed || mode !== "account") return;
     const session = data.session;
     if (!session) {
-      root.append(h("p", { class: "auth-body" }, "You're not signed in."),
-        h("button", { type: "button", class: "btn btn-primary auth-wide", "data-action": "sign-in" }, "Sign in or create account"));
-      root.querySelector<HTMLButtonElement>('[data-action="sign-in"]')?.addEventListener("click", () => setMode("sign-in"));
+      const signIn = button("Sign in or create account", "btn btn-primary auth-wide");
+      signIn.addEventListener("click", () => setMode("sign-in"));
+      root.append(h("p", { class: "auth-body" }, "You're not signed in."), signIn);
       return;
     }
-    const out = h("button", { type: "button", class: "btn btn-secondary auth-wide auth-danger" }, "Sign out");
+    // Sign out is a normal secondary button, not red (Wren): it's easy to undo by signing in again.
+    const out = button("Sign out", "btn btn-secondary auth-wide");
     out.addEventListener("click", () => {
-      out.disabled = true;
+      if (lock.busy) return;
+      const unlock = lock.lock(out, "Signing out…");
       // Local scope: this device only. The access token stays valid until it expires (auth-js signOut JSDoc).
       a.signOut({ scope: "local" })
-        .then(() => { opts.onSignedOut?.(); render(true); })
-        .catch(() => live.say(COPY.generic, "error"))
-        .finally(() => { out.disabled = false; });
+        .then(() => { unlock(); opts.onSignedOut?.(); render(true); })
+        .catch(() => { unlock(); live.say(COPY.generic, "error"); });
     });
     root.append(h("p", { class: "auth-body" }, COPY.signedInAs(session.user.email ?? "your account")), out,
       h("p", { class: "auth-hint" }, COPY.signOutNote));
@@ -260,4 +279,3 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
     destroy() { destroyed = true; el.replaceChildren(); },
   };
 }
-

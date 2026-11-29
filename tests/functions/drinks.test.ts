@@ -82,7 +82,6 @@ function setup(up: Upstream, o: { key?: string; now?: Date; store?: CacheStore; 
   });
   return { call: (path: string, init?: RequestInit) => h(new Request(`https://site.example${path}`, init)), store };
 }
-const body = async <T,>(r: Response) => (await r.json()) as T;
 const errCode = async (r: Response) => ApiError.parse(await r.json()).error.code;
 
 describe("GET /api/drinks/picks", () => {

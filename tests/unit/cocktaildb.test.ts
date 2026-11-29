@@ -295,3 +295,14 @@ describe("deadlines with a fake clock (Vera F1)", () => {
     expect(b.f).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("classic-pick fixtures (recorded 2026-11-29)", () => {
+  it.each(["17197", "11410", "17200", "11462", "13971"])("lookup-%s passes the contract through toRecipe", async (id) => {
+    const r = await client(fx(`lookup-${id}.json`)).lookup(id);
+    expect(r?.id).toBe(id);
+    expect(Recipe.safeParse(r).success).toBe(true);
+  });
+  it("the free key's filter.php returns a single row (why drinks also searches by name)", async () => {
+    expect(await client(fx("filter-lime.json")).filterByIngredient("lime")).toHaveLength(1);
+  });
+});
