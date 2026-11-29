@@ -30,7 +30,6 @@ describe("software-architect's shared vectors (src/shared/contracts/allowlist-ve
 describe("checkPath: allowed paths", () => {
   it.each([
     "src/lib/matcher-notes.ts", // only match.ts and ingredients.ts themselves are denied (B4)
-    "src/lib/match.test-data.ts",
     "src/data/glossary.ts", // only classic-picks.ts is denied (B4)
     "src/views/home.ts",
     "src/styles/app.css",
@@ -701,7 +700,7 @@ describe("checkProposal", () => {
 
   it("rejects deleting tests", () => {
     expect(codes({ files: [{ path: "tests/unit/bar.test.ts", action: "delete" }] })).toEqual(["deletes_test"]);
-    expect(codes({ files: [{ path: "src/lib/match.test.ts", action: "delete" }] })).toEqual(["deletes_test"]);
+    expect(codes({ files: [{ path: "src/lib/bar.test.ts", action: "delete" }] })).toEqual(["deletes_test"]);
     expect(codes({ files: [{ path: "tests/fixtures/x.json", action: "delete" }] })).toEqual(["deletes_test"]);
   });
 });
@@ -727,7 +726,7 @@ describe("checkPath: files the Netlify Functions import (B4)", () => {
       expect(denyReason(p)).toBe("tests of human-only code are human-only");
     },
   );
-  it.each(["src/lib/match-ui.ts", "tests/unit/matcher-helpers.test.ts", "tests/unit/reasons-copy.test.ts", "src/lib/ingredients-list.ts", "src/data/classic-picks.json", "src/lib/match.tsx"])("still allows the neighbour %s", (p) => {
+  it.each(["src/lib/match-ui.ts", "tests/unit/matcher-helpers.test.ts", "tests/unit/reasons-copy.test.ts", "src/lib/ingredients-list.ts", "src/lib/matches.ts", "src/data/classic-picks-notes.md", "src/lib/old/match.ts"])("still allows the neighbour %s", (p) => {
     expect(checkPath(p)).toBeNull();
   });
 });
@@ -781,5 +780,33 @@ describe("contentFlags: M-1 test-flag probes", () => {
 
   it("does not apply test flags to app code", () => {
     expect(contentFlags("const o = { detached: true };", "src/lib/a.ts")).toEqual([]);
+  });
+});
+
+// B4-bis (Vera final review): a bundler that tries .js before .ts, or a folder index, would pick up an agent-written
+// sibling. The whole stem is denied at any extension and as a folder.
+describe("checkPath: B4 stems at any extension or as a folder (B4-bis)", () => {
+  it.each([
+    "src/lib/match.js", "src/lib/match.jsx", "src/lib/match.mjs", "src/lib/match.cjs", "src/lib/match.tsx", "src/lib/match.mts",
+    "src/lib/match.cts", "src/lib/match.json", "src/lib/match.test-data.ts", "src/lib/match/index.ts", "src/lib/match/index.js",
+    "src/lib/Match.JS", "src/lib/ingredients.js", "src/lib/ingredients/index.ts", "src/data/classic-picks.js",
+    "src/data/classic-picks.json", "src/data/classic-picks/index.mjs", "SRC/data/Classic-Picks.js",
+  ])("denies %s", (p) => {
+    expect(checkPath(p)).not.toBeNull();
+    expect(checkProposal({ files: [{ path: p, action: "create", content: "export {};" }] }).ok).toBe(false);
+  });
+});
+
+// N-1 tripwire (Vera final review): reading another process's environment or memory through /proc.
+describe("contentFlags: N-1 /proc tripwire", () => {
+  const t = (body: string) => contentFlags(`import { it, expect } from "vitest";\n${body}\nit("x", () => { expect(1).toBe(1); });`, "tests/unit/a.test.ts");
+  it("flags Vera's vector and its variants", () => {
+    expect(t('const e = fs.readFileSync("/proc/" + process.ppid + "/environ");')).toContain("reads other processes' memory or environment");
+    expect(t('const m = read(`/proc/self/mem`);')).toContain("reads other processes' memory or environment");
+    expect(t("const k = 'environ';")).toContain("reads other processes' memory or environment");
+  });
+  it("leaves ordinary words alone and only applies to tests", () => {
+    expect(t('const p = "/process-step"; const env = "environment";')).toEqual([]);
+    expect(contentFlags('const e = "/proc/x";', "src/lib/a.ts")).toEqual([]);
   });
 });
