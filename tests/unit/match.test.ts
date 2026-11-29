@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  ALCOHOL_NOTE, MAX_RAW, NON_ALCOHOLIC_ALTERNATIVE, WEIGHTS, alcoholLabel, alcoholNote, analyze, balance, canonical, displayScore, hasScore, isIBA,
+  ALCOHOL_NOTE, MAX_RAW, WEIGHTS, alcoholLabel, alcoholNote, analyze, balance, canonical, displayScore, hasScore, isIBA,
   parseLines, rankDrinks, rawScore, scoreBand, toMl, type DrinkRecord,
 } from "../../src/lib/match";
 
@@ -217,10 +217,9 @@ describe("responsible-drinking labels", () => {
   });
   it("notes use the agreed wording and make no health claims", () => {
     expect(ALCOHOL_NOTE).toBe("Please drink responsibly.");
-    expect(NON_ALCOHOLIC_ALTERNATIVE).toBe("Prefer no alcohol? Try a non-alcoholic pick.");
     expect(alcoholNote("Alcoholic")).toBe(ALCOHOL_NOTE);
     expect(alcoholNote("Non alcoholic")).toMatch(/no alcohol/);
     expect(alcoholNote("Optional alcohol")).toMatch(/optional/);
-    for (const t of [ALCOHOL_NOTE, NON_ALCOHOLIC_ALTERNATIVE, alcoholNote("Non alcoholic"), alcoholNote("Optional alcohol")]) expect(t).not.toMatch(/mocktail version|healthy|health|safe/i);
+    for (const t of [ALCOHOL_NOTE, alcoholNote("Non alcoholic"), alcoholNote("Optional alcohol")]) expect(t).not.toMatch(/mocktail version|healthy|health|safe/i);
   });
 });

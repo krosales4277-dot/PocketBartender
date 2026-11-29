@@ -3,6 +3,8 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { FAKE_KEY, FAKE_REF, FAKE_SUPABASE_URL, startSite, type Site } from "./support/site";
+import { signIn } from "./support/mocks";
+import { OPEN_SIGN_IN_EVENT } from "../../src/shared/contracts/mount";
 
 const EMAIL = "sam@example.test";
 const PASSWORD = "correct horse battery";
@@ -165,6 +167,73 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
     await expect(account).not.toContainText(EMAIL);
     await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
     await expect(page.getByRole("status").filter({ hasText: "signed out" })).toHaveCount(1);
+  });
+
+  // The shared sign-in request (src/shared/contracts/mount.ts): the Agents page asks, the shell opens one sheet and reports back once.
+  async function requestSignIn(page: Page, reason: "agents" | "reauth" | "expired"): Promise<boolean> {
+    return page.evaluate(([name, why]) => {
+      const w = window as unknown as { __done?: boolean[] };
+      w.__done = [];
+      const ev = new CustomEvent(name as string, { cancelable: true, detail: { reason: why, returnFocus: () => document.querySelector("h1"), done: (ok: boolean) => { w.__done?.push(ok); } } });
+      window.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    }, [OPEN_SIGN_IN_EVENT, reason]);
+  }
+  const doneCalls = (page: Page) => page.evaluate(() => (window as unknown as { __done?: boolean[] }).__done ?? []);
+
+  test("pb:open-sign-in (agents) opens exactly one sheet with the Agents reason, and done(false) is called once on cancel", async ({ page }) => {
+    await mockSupabase(page);
+    await page.goto(`${site.url}/settings`);
+    expect(await requestSignIn(page, "agents")).toBe(true);
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+    const dialog = page.getByRole("dialog", { name: "Sign in" });
+    await expect(dialog).toContainText("Sign in to open the Agents page.");
+    expect(await doneCalls(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.locator("dialog")).toHaveCount(0);
+    expect(await doneCalls(page)).toEqual([false]);
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeFocused();
+  });
+
+  test("pb:open-sign-in (expired) shows the session-expired line; the old pb:open-signin name does nothing", async ({ page }) => {
+    await mockSupabase(page);
+    await page.goto(`${site.url}/settings`);
+    await requestSignIn(page, "expired");
+    await expect(page.getByRole("dialog", { name: "Sign in" })).toContainText("You've been signed out. Sign in to continue.");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog")).toHaveCount(0);
+    expect(await doneCalls(page)).toEqual([false]);
+    await page.evaluate(() => { window.dispatchEvent(new CustomEvent("pb:open-signin", { cancelable: true, detail: { reason: "agents", done: () => undefined } })); });
+    await expect(page.locator("dialog")).toHaveCount(0);
+  });
+
+  test("pb:open-sign-in (reauth) opens 'Confirm it's you' with the email read-only; signing in calls done(true) once", async ({ page }) => {
+    await signIn(page);
+    await page.goto(`${site.url}/settings`);
+    await expect(page.getByRole("region", { name: "Account", exact: true })).toContainText("sam@example.test");
+    await requestSignIn(page, "reauth");
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+    const dialog = page.getByRole("dialog", { name: "Confirm it's you" });
+    await expect(dialog.getByLabel("Email")).toHaveAttribute("readonly", "");
+    await expect(dialog.getByLabel("Email")).toHaveValue("sam@example.test");
+    await dialog.getByLabel("Password").fill(PASSWORD);
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).last().click();
+    await expect(page.locator("dialog")).toHaveCount(0);
+    expect(await doneCalls(page)).toEqual([true]);
+  });
+
+  test("Sign out keeps focus on the button while it works (aria-disabled, not disabled)", async ({ page }) => {
+    await signIn(page);
+    await page.route(`${FAKE_SUPABASE_URL}/auth/v1/logout*`, async (route) => { await new Promise((ok) => setTimeout(ok, 400)); await route.fulfill({ status: 204, headers: CORS }); });
+    await page.goto(`${site.url}/settings`);
+    const account = page.getByRole("region", { name: "Account", exact: true });
+    const out = account.getByRole("button", { name: "Sign out" });
+    await out.focus();
+    await out.click();
+    const busy = account.getByRole("button", { name: "Signing out…" });
+    await expect(busy).toHaveAttribute("aria-disabled", "true");
+    await expect(busy).toBeFocused();
+    await expect(account.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   });
 
   test("a failed sign-in shows friendly copy, never the raw message", async ({ page }) => {

@@ -54,6 +54,27 @@ describe("check-tree-clean", () => {
     mkdirSync(join(d, p), { recursive: true });
     expect(run(d).status).toBe(1);
   });
+  it("fails on an unexpected ignored file (a planted .env), but not on ignored build output", () => {
+    const d = repo();
+    writeFileSync(join(d, ".gitignore"), "dist/\n.netlify/\n.env*\nnode_modules/\ncoverage/\n*.log\nhidden/\n");
+    git(d, "add", "-A");
+    git(d, "commit", "-q", "-m", "ignore");
+    for (const p of ["node_modules/x", "coverage/c", "dist/d"]) {
+      mkdirSync(join(d, p), { recursive: true });
+      writeFileSync(join(d, p, "f.js"), "x");
+    }
+    writeFileSync(join(d, "build.log"), "x");
+    expect(run(d).status).toBe(0);
+    writeFileSync(join(d, ".env.local"), "x");
+    const r = run(d);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/1 unexpected ignored/);
+    expect(r.stderr).not.toMatch(/\.env/);
+    writeFileSync(join(d, ".env.local"), "");
+    mkdirSync(join(d, "hidden"));
+    writeFileSync(join(d, "hidden", "evil.mjs"), "x");
+    expect(run(d).status).toBe(1);
+  });
   it("fails closed when git errors (not a repository)", () => {
     const d = mkdtempSync(join(tmpdir(), "nogit-"));
     const r = spawnSync(process.execPath, [script, d], { env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() }, encoding: "utf8" });

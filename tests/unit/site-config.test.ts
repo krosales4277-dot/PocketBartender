@@ -96,7 +96,7 @@ describe("netlify.toml", () => {
     const list = /included_files = \[([^\]]*)\]/.exec(f)?.[1] ?? "";
     const items = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
     expect(items).toEqual([
-      ".claude/agents/*.md", ".claude/skills/*/SKILL.md", "knowledge/*/docs/**", "knowledge/*/examples/**", "!knowledge/**/node_modules/**",
+      ".claude/agents/*.md", ".claude/skills/*/SKILL.md", "knowledge/*/docs/**", "knowledge/*/examples/**", "!knowledge/**/node_modules/**", "!**/.env*",
     ]);
   });
   it("has a dev block on port 8888 that targets Vite", () => {
@@ -112,6 +112,12 @@ describe("netlify.toml", () => {
     expect(steps).toEqual([
       "npm run check", "npm run check:keys", "npm run build:app", "npm run check:model-ids",
       "npm run write-csp", "npm run check:secrets", "npm run check:tree-clean",
+    ]);
+    // Sandboxed tests (ADR 0002 section 8): `npm test` is the runner, and `check` runs it plus the guard tests.
+    expect(pkg.scripts["test"]).toBe("node scripts/run-tests-sandboxed.mjs");
+    expect(pkg.scripts["test:guards"]).toBe("vitest run --config vitest.guards.config.ts");
+    expect((pkg.scripts["check"] ?? "").split(" && ")).toEqual([
+      "npm run lint", "npm run typecheck", "npm run test", "npm run test:guards",
     ]);
     expect(pkg.scripts["typecheck"]).toMatch(/tsconfig\.functions\.json/);
     expect(pkg.scripts["test:sql"]).toBe("node tests/sql/prove-rls.ts");

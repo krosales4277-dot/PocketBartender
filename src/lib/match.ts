@@ -2,6 +2,9 @@
 // raw = 100*coverage - 25*missing - 8*substitutions + 10*exact + 6*IBA + 5*balance
 // Display 0-100 = raw / MAX_RAW * 100 on a fixed scale (D8 follow-up), so a drink's score never changes with the list; sort by raw, then name.
 
+import { ALWAYS_OPTIONAL, STAND_INS, canonical, expandBar, norm } from "./ingredients";
+export { canonical, expandBar };
+
 export type DrinkRecord = Record<string, string | null | undefined>;
 export type Role = "spirit" | "liqueur" | "citrus" | "sweet" | "mixer" | "garnish" | "rim" | "other";
 export interface Line { name: string; measure: string | null; ml: number | null; role: Role; required: boolean }
@@ -23,30 +26,7 @@ export const WEIGHTS = { coverage: 100, missing: 25, substitution: 8, exact: 10,
 /** Best possible raw score: full coverage, exact, IBA, perfect balance (= 121). Penalties never raise it. */
 export const MAX_RAW = WEIGHTS.coverage + WEIGHTS.exact + WEIGHTS.iba + WEIGHTS.balance;
 
-const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
-// Brand / form -> TheCocktailDB name.
-const SYNONYMS: Record<string, string> = {
-  tanqueray: "gin", bombay: "gin", "london dry gin": "gin",
-  bacardi: "light rum", "white rum": "light rum",
-  cointreau: "triple sec", "orange liqueur": "triple sec",
-  coke: "coca-cola", cola: "coca-cola",
-  limes: "lime", lemons: "lemon", oranges: "orange",
-  "fresh limes": "lime", "simple syrup": "sugar syrup",
-};
-// A whole fruit or a staple on the bar implies these ingredient names.
-const IMPLIES: Record<string, string[]> = {
-  lime: ["lime juice", "lime peel"], lemon: ["lemon juice", "lemon peel"], orange: ["orange juice", "orange peel"],
-  sugar: ["sugar syrup", "powdered sugar"],
-};
-// Category stand-ins: recipe ingredient -> acceptable things on the bar. Allowed, penalised, always shown.
-const STAND_INS: Record<string, string[]> = {
-  "blended whiskey": ["bourbon", "rye whiskey", "whiskey"],
-  whiskey: ["bourbon", "blended whiskey", "rye whiskey"],
-  "light rum": ["rum", "dark rum"],
-  rum: ["light rum", "dark rum"],
-};
-const ALWAYS_OPTIONAL = new Set(["salt", "cherry", "maraschino cherry", "olive", "mint", "nutmeg", "cinnamon", "cinnamon stick", "orange peel", "lemon peel", "lime peel", "orange spiral", "lemon twist", "orange twist"]);
 const GARNISH_MEASURE = /garnish|to taste|optional|slice|wedge|twist|peel|wheel|sprig/i;
 
 const ROLE: Record<string, Role> = {
@@ -78,11 +58,6 @@ export function toMl(measure: string | null, ingredient: string): number | null 
   return null;
 }
 
-export function canonical(name: string): string {
-  const n = norm(name);
-  return SYNONYMS[n] ?? n;
-}
-
 export function parseLines(d: DrinkRecord, staples: readonly string[] = []): Line[] {
   const stapleSet = new Set(staples.map(canonical));
   const out = new Map<string, Line>();
@@ -93,7 +68,7 @@ export function parseLines(d: DrinkRecord, staples: readonly string[] = []): Lin
     let name = rawName;
     const lower = norm(rawName);
     if ((lower === "lime" || lower === "lemon" || lower === "orange") && measure && /^juice of/i.test(measure)) name = `${rawName} juice`;
-    const key = norm(name);
+    const key = canonical(name);
     let role: Role = ROLE[key] ?? "other";
     const garnish = ALWAYS_OPTIONAL.has(key) || (!!measure && GARNISH_MEASURE.test(measure)) || (role === "other" && !!measure && /^\d+$/.test(measure) && out.size > 0 && /cherry|olive|mint/.test(key));
     if (garnish && role !== "rim") role = key === "salt" ? "rim" : "garnish";
@@ -128,17 +103,6 @@ export function balance(lines: Line[]): Balance {
   return { family: best.family, ratio: `${s.toFixed(1)} : 1 : ${w.toFixed(2)}`, score: Math.max(0, Math.round((1 - best.dist) * 100) / 100) };
 }
 
-/** Expand My bar names: synonyms, then implications (a lime gives lime juice). */
-export function expandBar(bar: readonly string[]): Set<string> {
-  const have = new Set<string>();
-  for (const b of bar) {
-    const c = canonical(b);
-    have.add(c);
-    for (const x of IMPLIES[c] ?? []) have.add(x);
-  }
-  return have;
-}
-
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export function analyze(d: DrinkRecord, bar: readonly string[], opts: MatchOptions = {}): Match {
@@ -147,7 +111,7 @@ export function analyze(d: DrinkRecord, bar: readonly string[], opts: MatchOptio
   const req = lines.filter((l) => l.required);
   const haveNames: string[] = [], missing: string[] = [], substitutions: Substitution[] = [];
   for (const l of req) {
-    const key = norm(l.name);
+    const key = canonical(l.name);
     if (have.has(key)) { haveNames.push(l.name); continue; }
     const alt = (STAND_INS[key] ?? []).find((a) => have.has(a));
     if (alt) substitutions.push({ have: bar.find((b) => canonical(b) === alt) ?? alt, for: l.name });
@@ -206,7 +170,6 @@ export function alcoholLabel(strAlcoholic: string | null | undefined): AlcoholLa
 export const MOCKTAIL_NOTE = "A mocktail: no alcohol in the recipe.";
 export const OPTIONAL_ALCOHOL_NOTE = "Alcohol is optional in this recipe; it works without.";
 export const ALCOHOL_NOTE = "Please drink responsibly.";
-export const NON_ALCOHOLIC_ALTERNATIVE = "Prefer no alcohol? Try a non-alcoholic pick.";
 
 export function alcoholNote(strAlcoholic: string | null | undefined): string {
   const k = alcoholLabel(strAlcoholic).kind;

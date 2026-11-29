@@ -27,6 +27,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 // otherwise a second Vitest run on the same machine would look like tampering.
 const CACHE_DIRS = new Set([".vite", ".vite-temp", ".vitest-cache"]);
 
+/** @param {string} dir @returns {{ digest: string, entries: number }} */
 export function fingerprintTree(dir) {
   const hash = createHash("sha256");
   let entries = 0;
@@ -46,10 +47,16 @@ export function fingerprintTree(dir) {
 }
 
 const WATCHED = ["node_modules", "knowledge/node_modules"];
+/** @param {string} root */
 const fingerprintAll = (root) => WATCHED.map((d) => (existsSync(join(root, d)) ? fingerprintTree(join(root, d)) : { digest: "absent", entries: 0 }));
 
-/** Runs Vitest in the sandbox. Resolves { status, problems }. */
+/**
+ * Runs Vitest in the sandbox. Resolves { status, problems }.
+ * @param {{ root: string, vitestArgs?: string[], vitestBin?: string, stdio?: "inherit" | "ignore" }} o
+ * @returns {Promise<{ status: number, problems: string[] }>}
+ */
 export async function runSandboxed({ root, vitestArgs = [], vitestBin = join(here, "..", "node_modules", "vitest", "vitest.mjs"), stdio = "inherit" }) {
+  /** @type {string[]} */
   const problems = [];
   const before = fingerprintAll(root);
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "pb-test-")));
@@ -70,14 +77,15 @@ export async function runSandboxed({ root, vitestArgs = [], vitestBin = join(her
     cwd: root,
     stdio,
     detached: true, // own process group, so leftovers can be killed
-    env: { ...process.env, PB_SANDBOX: "1", PB_TEST_TMP: tmp, TMPDIR: tmp, CI: "true" },
+    env: { ...process.env, PB_SANDBOX: "1", PB_TEST_TMP: tmp, TMPDIR: tmp, CI: "true", NODE_NO_WARNINGS: "1" },
   });
+  /** @type {number | string} */
   const code = await new Promise((res) => {
     child.on("error", () => res(-1));
     child.on("exit", (c, sig) => res(c ?? sig ?? -1));
   });
   try {
-    process.kill(-child.pid, "SIGKILL"); // anything a test left running in the group
+    if (child.pid) process.kill(-child.pid, "SIGKILL"); // anything a test left running in the group
   } catch {
     // group already gone: the normal case
   }

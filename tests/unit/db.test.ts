@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { clearAllData, createMemoryStore, createResilientStore } from "../../src/lib/db";
-import { BarState, candidateNames, closestName, groupItems, parseBarBackup, exportBar, resolveInput, suggestions } from "../../src/lib/bar";
+import { BarState, INGREDIENT_VOCABULARY, candidateNames, closestName, groupItems, parseBarBackup, exportBar, resolveInput, suggestions } from "../../src/lib/bar";
 import { loadPrefs, savePrefs } from "../../src/lib/prefs";
+import { IMPLIES, STAND_INS, SYNONYMS } from "../../src/lib/ingredients";
 
 describe("storage", () => {
   it("stores, lists and deletes records by their key", async () => {
@@ -62,7 +63,7 @@ describe("My bar", () => {
   });
   it("groups items and picks candidate names without staples, spirits first, capped", () => {
     const items = ["ice", "lime juice", "gin", "mystery", "triple sec"].map((name, i) => ({ name, addedAt: i }));
-    expect(groupItems(items).map((g) => g.label)).toEqual(["Spirits", "Liqueurs", "Mixers", "Other"]);
+    expect(groupItems(items).map((g) => g.label)).toEqual(["Spirits", "Liqueurs and wine", "Mixers", "Other"]);
     expect(candidateNames(items, 3)).toEqual(["gin", "triple sec", "lime juice"]);
   });
   it("round-trips a backup and rejects other files", () => {
@@ -70,5 +71,24 @@ describe("My bar", () => {
     expect(parseBarBackup(text)).toEqual(["gin"]);
     expect(parseBarBackup("{}")).toBeNull();
     expect(parseBarBackup("not json")).toBeNull();
+  });
+});
+
+describe("ingredient vocabulary", () => {
+  // Every canonical name the matcher knows (synonym targets, implied names, stand-ins) must be offered as a suggestion,
+  // or a person could never reach it by typing. Reads the tables themselves, so a new canonical name fails here until it is added.
+  const canonicalNames = (): string[] => [
+    ...Object.values(SYNONYMS),
+    ...Object.keys(IMPLIES), ...Object.values(IMPLIES).flat(),
+    ...Object.keys(STAND_INS), ...Object.values(STAND_INS).flat(),
+  ];
+  it("contains every canonical name in the matcher's tables", () => {
+    expect(canonicalNames().length).toBeGreaterThan(10);
+    // Names that only ever appear as recipe lines (peels) are not something a person has in their bar.
+    const barable = canonicalNames().filter((n) => !/ peel$/.test(n));
+    expect(barable.filter((n) => !INGREDIENT_VOCABULARY.includes(n))).toEqual([]);
+  });
+  it("offers club soda and both whisky spellings", () => {
+    for (const n of ["club soda", "whisky", "scotch whisky"]) expect(INGREDIENT_VOCABULARY).toContain(n);
   });
 });

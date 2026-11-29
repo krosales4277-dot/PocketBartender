@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { config as drinksConfig, createHandler, MAX_IN_FLIGHT, type CacheStore } from "../../netlify/functions/drinks.mts";
 import { config as visionConfig } from "../../netlify/functions/vision.mts";
-import { classicPicksFor } from "../../src/data/classic-picks";
+import { IBA_CLASSICS, classicPicksFor } from "../../src/data/classic-picks";
 import { ENDPOINTS, rateLimitedFunctions } from "../../src/shared/contracts/endpoints";
 import { ApiError } from "../../src/shared/contracts/errors";
 import { CandidatesResponse, LookupResponse, MAX_CANDIDATES, PicksResponse } from "../../src/shared/contracts/drinks";
@@ -20,6 +20,7 @@ function upstream(opts: {
   filter?: Record<string, string>; // ingredient -> fixture file
   search?: Record<string, string>;
   extraRows?: Record<string, Record<string, unknown>>; // lookup id -> row (overrides fixtures)
+  filterIds?: Record<string, string[]>; // filter.php?i= value -> ids to list (synthetic summaries)
   hang?: (path: string) => boolean;
   fail?: (path: string) => Response | Error | undefined;
   delayMs?: number;
@@ -52,6 +53,8 @@ function upstream(opts: {
       return json({ drinks: r ? [r] : null });
     }
     if (u.pathname.endsWith("filter.php")) {
+      const ids = opts.filterIds?.[(p.get("i") ?? "").toLowerCase()];
+      if (ids) return json({ drinks: ids.map((id) => ({ idDrink: id, strDrink: `Drink ${id}`, strDrinkThumb: "https://www.thecocktaildb.com/images/media/drink/x.jpg" })) });
       const file = opts.filter?.[(p.get("i") ?? "").toLowerCase()];
       return new Response(file ? fxText(file) : fxText("empty-filter.json"), { status: 200 });
     }
@@ -255,6 +258,97 @@ describe("GET /api/drinks/candidates", () => {
     const r = await setup(upstream()).call("/api/drinks/candidates?i=unobtainium");
     expect(r.status).toBe(200);
     expect(CandidatesResponse.parse(await r.json()).drinks).toEqual([]);
+  });
+});
+
+// Synthetic upstream rows built from the recorded Daiquiri record: only id, name and ingredients change.
+const baseRow = fxJson("lookup-11006.json").drinks![0]!;
+function row(id: string, ingredients: string[], over: Record<string, unknown> = {}): Record<string, unknown> {
+  const r: Record<string, unknown> = { ...baseRow, idDrink: id, strDrink: `Drink ${id}`, strIBA: null, strTags: null, ...over };
+  for (let i = 1; i <= 15; i++) { r[`strIngredient${i}`] = ingredients[i - 1] ?? null; r[`strMeasure${i}`] = ingredients[i - 1] ? "1 oz " : null; }
+  return r;
+}
+const ids = (r: { drinks: { id: string }[] }) => r.drinks.map((d) => d.id);
+const decoded = (calls: string[]) => calls.map((c) => decodeURIComponent(c.replace(/\+/g, " ")));
+
+describe("GET /api/drinks/candidates: classics, slots, ordering, expansion", () => {
+  it("merges IBA classics (cached lookups) that list one of the user's ingredients, and drops those that don't", async () => {
+    const up = upstream();
+    const s = setup(up);
+    for (const id of ["17197", "11006"]) await s.call(`/api/drinks/lookup?id=${id}`); // French 75 (gin), Daiquiri (rum): warm the 7-day cache
+    const b = CandidatesResponse.parse(await (await s.call("/api/drinks/candidates?i=gin")).json());
+    expect(ids(b)).toContain("17197");
+    expect(ids(b)).not.toContain("11006");
+  });
+
+  it("caps cold classic lookups at 8 per request", async () => {
+    const up = upstream();
+    await setup(up).call("/api/drinks/candidates?i=gin");
+    expect(up.calls.filter((c) => c.startsWith("lookup.php"))).toHaveLength(8);
+  });
+
+  it("cold classics get cached, so the next request looks up the next 8", async () => {
+    const extraRows: Record<string, Record<string, unknown>> = {}; // the first 16 classics, none of them with gin
+    for (const c of IBA_CLASSICS.slice(0, 16)) extraRows[c.id] = row(c.id, ["Vodka"]);
+    const up = upstream({ extraRows });
+    const s = setup(up);
+    await s.call("/api/drinks/candidates?i=gin");
+    const first = new Set(up.calls.filter((c) => c.startsWith("lookup.php")));
+    up.calls.length = 0;
+    await s.call("/api/drinks/candidates?i=gin");
+    const second = up.calls.filter((c) => c.startsWith("lookup.php"));
+    expect(second).toHaveLength(8);
+    expect(second.some((c) => first.has(c))).toBe(false);
+  });
+
+  it("keeps up to 10 of the 25 slots for classics even when 30 other drinks list the ingredient", async () => {
+    const classicIds = ["11014", "15941", "11034", "17180", "17195", "17184", "11102", "11113", "17251", "17210", "11202", "17185"];
+    const general = Array.from({ length: 30 }, (_, i) => String(900001 + i));
+    const extraRows: Record<string, Record<string, unknown>> = {};
+    for (const id of classicIds) extraRows[id] = row(id, ["Gin", "Lime juice", "Sugar", "Water", "Ice"]);
+    for (const id of general) extraRows[id] = row(id, ["Gin"]);
+    const up = upstream({ extraRows, filterIds: { gin: general } });
+    const s = setup(up);
+    for (const id of classicIds) await s.call(`/api/drinks/lookup?id=${id}`);
+    const b = CandidatesResponse.parse(await (await s.call("/api/drinks/candidates?i=gin")).json());
+    expect(b.drinks).toHaveLength(MAX_CANDIDATES);
+    const classicSet = new Set(IBA_CLASSICS.map((c) => c.id)); // a recorded classic (Gin Fizz) can join from the cold lookups
+    expect(b.drinks.filter((d) => classicSet.has(d.id))).toHaveLength(10);
+    expect(b.drinks.filter((d) => general.includes(d.id))).toHaveLength(15);
+  });
+
+  it("ties go to the drink with fewer ingredients, then the lower id", async () => {
+    const extraRows = {
+      "900001": row("900001", ["Gin", "Lime juice", "Sugar", "Water"]),
+      "900002": row("900002", ["Gin", "Lime juice"]),
+      "900003": row("900003", ["Gin", "Sugar"]),
+    };
+    const up = upstream({ extraRows, filterIds: { gin: ["900001", "900002", "900003"] } });
+    const b = CandidatesResponse.parse(await (await setup(up).call("/api/drinks/candidates?i=gin")).json());
+    expect(ids(b).filter((id) => id.startsWith("9000"))).toEqual(["900002", "900003", "900001"]);
+  });
+
+  it("expands the bar with expandBar: lime also queries lime juice, and the user's own name is queried first", async () => {
+    const up = upstream();
+    await setup(up).call("/api/drinks/candidates?i=lime");
+    const c = decoded(up.calls);
+    expect(c).toEqual(expect.arrayContaining(["filter.php?i=lime", "filter.php?i=lime juice", "search.php?s=lime juice"]));
+    expect(c.indexOf("filter.php?i=lime")).toBeLessThan(c.indexOf("filter.php?i=lime juice"));
+  });
+
+  it("a drink found only through an implied name ranks like the user's own ingredient", async () => {
+    const extraRows = { "900010": row("900010", ["Vodka", "Lime juice"]) };
+    const up = upstream({ extraRows, filterIds: { "lime juice": ["900010"] } });
+    const b = CandidatesResponse.parse(await (await setup(up).call("/api/drinks/candidates?i=lime")).json());
+    expect(ids(b)).toContain("900010");
+  });
+
+  it("Premium: multi-ingredient filters only as pairs (top spirit + each other), never the whole list", async () => {
+    const up = upstream();
+    await setup(up, { key: "premium-test-key" }).call("/api/drinks/candidates?i=lime&i=gin&i=mint&i=sugar");
+    const multi = decoded(up.calls).filter((c) => c.startsWith("filter.php?i=") && c.includes(","));
+    expect(multi.length).toBeGreaterThanOrEqual(3);
+    expect(multi.every((c) => c.split(",").length === 2 && c.startsWith("filter.php?i=gin,"))).toBe(true);
   });
 });
 

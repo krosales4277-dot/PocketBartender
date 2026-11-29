@@ -54,7 +54,7 @@ ol.steps li { margin-bottom: var(--space-2); }
 /* Floating glass tab bar (navigation over content) */
 .tabbar { position: fixed; z-index: 10; left: calc(var(--space-3) + env(safe-area-inset-left)); right: calc(var(--space-3) + env(safe-area-inset-right));
   bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); max-width: 30rem; margin: 0 auto;
-  display: flex; justify-content: space-around; gap: var(--space-1); padding: var(--space-2); border-radius: var(--radius-pill);
+  display: flex; justify-content: space-around; gap: 0; padding: var(--space-1); border-radius: var(--radius-pill);
   background: var(--glass-regular-bg); -webkit-backdrop-filter: var(--glass-regular-filter); backdrop-filter: var(--glass-regular-filter);
   box-shadow: var(--glass-border), var(--glass-shadow); }
 .tabbar a { flex: 1 1 0; min-width: 0; min-height: var(--target-min); display: flex; flex-direction: column;
@@ -64,12 +64,11 @@ ol.steps li { margin-bottom: var(--space-2); }
 .tabbar a[aria-current="page"] { color: var(--color-on-accent); background: var(--color-accent); }
 .tabbar a:active { transform: scale(0.96); }
 .tabbar svg { width: var(--icon-l); height: var(--icon-l); }
-.tabbar { padding: var(--space-1); gap: 0; }
 @media (max-width: 359.98px) { .tabbar { left: calc(var(--space-2) + env(safe-area-inset-left)); right: calc(var(--space-2) + env(safe-area-inset-right)); } }
 @media (min-width: 390px) { .tabbar { padding: var(--space-2); gap: var(--space-1); } }
 
 /* Toasts sit above the tab bar, one column (visual-spec 4.15) */
-.toasts { position: fixed; z-index: 11; left: var(--space-4); right: var(--space-4); max-width: 30rem; margin: 0 auto; pointer-events: none;
+.toasts { position: fixed; z-index: 11; left: var(--space-3); right: var(--space-3); max-width: 30rem; margin: 0 auto; pointer-events: none;
   bottom: calc(var(--tabbar-height) + var(--space-5) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--space-2); }
 html.no-tabbar .toasts { bottom: calc(var(--space-5) + env(safe-area-inset-bottom)); }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-m);
@@ -117,7 +116,8 @@ html.no-tabbar .toasts { bottom: calc(var(--space-5) + env(safe-area-inset-botto
   background: var(--glass-regular-bg); -webkit-backdrop-filter: var(--glass-regular-filter); backdrop-filter: var(--glass-regular-filter);
   box-shadow: var(--glass-edge), 0 1px 0 var(--color-border); }
 .topbar-slot { width: var(--target-min); height: var(--target-min); display: flex; align-items: center; justify-content: center; flex: none; }
-.topbar-title { flex: 1; margin: 0; text-align: center; font-size: var(--text-headline); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.topbar-title { flex: 1; margin: 0; text-align: center; font-size: var(--text-headline); font-weight: var(--weight-semibold); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .topbar-title.is-display { font-family: var(--font-display); }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--target-min); height: var(--target-min); padding: 0; border: 1px solid transparent;
   border-radius: var(--radius-pill); background: none; color: var(--color-text); cursor: pointer; text-decoration: none; }
@@ -139,6 +139,7 @@ html.no-tabbar .toasts { bottom: calc(var(--space-5) + env(safe-area-inset-botto
 .btn-tall { min-height: 56px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); }
+.btn[aria-pressed="true"]::before { content: "\2713" / ""; }
 .btn-danger { color: var(--color-danger); }
 @media (hover: hover) { .btn-secondary:hover { background: var(--color-surface); } .btn-primary:hover { filter: brightness(1.06); } }
 .input { width: 100%; min-height: 48px; padding: 0 var(--space-4); font: inherit; font-size: max(1rem, var(--text-body)); color: var(--color-text); background: var(--color-surface-raised);
@@ -155,8 +156,16 @@ html.no-tabbar .toasts { bottom: calc(var(--space-5) + env(safe-area-inset-botto
 .option { display: flex; align-items: center; min-height: var(--target-min); padding: 0 var(--space-4); border-bottom: 1px solid var(--color-border); cursor: pointer; }
 .option[aria-selected="true"] { background: var(--color-surface); box-shadow: inset 3px 0 0 var(--color-accent); outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .switch-row, .check-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 48px; margin: var(--space-2) 0; }
-.switch-input, .check-input { width: 1.5rem; height: 1.5rem; accent-color: var(--color-accent); flex: none; }
-.switch-input { width: 3rem; }
+.check-input { width: 1.5rem; height: 1.5rem; accent-color: var(--color-accent); flex: none; }
+/* A real 51x31 switch (iOS proportions): track, 25px thumb that slides 20px, accent track when on. */
+.switch-input { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 51px; height: 31px; margin: 0; cursor: pointer;
+  border-radius: var(--radius-pill); background: var(--color-surface-raised); box-shadow: inset 0 0 0 1.5px var(--color-border-strong);
+  transition: background-color var(--dur-base) var(--ease-out); }
+.switch-input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 25px; height: 25px; border-radius: 50%; background: var(--color-text);
+  transition: transform var(--dur-base) var(--ease-spring), background-color var(--dur-base) var(--ease-out); }
+.switch-input:checked { background: var(--color-accent); box-shadow: none; }
+.switch-input:checked::before { transform: translateX(20px); background: var(--color-on-accent); }
+.switch-input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 
 /* ---- Cards, chips, status ---- */
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -189,8 +198,8 @@ html.no-tabbar .toasts { bottom: calc(var(--space-5) + env(safe-area-inset-botto
 
 /* ---- Drink cards ---- */
 .drink-card { position: relative; container-type: inline-size; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-l); }
-.drink-card.full { overflow: clip; }
-.card-photo, .detail-photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--color-surface-raised); }
+.card-photo, .detail-photo { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--color-surface-raised); }
+.card-photo { border-radius: var(--radius-l) var(--radius-l) 0 0; }
 .photo-tile { display: flex; align-items: center; justify-content: center; background: var(--color-surface-raised); color: var(--color-text-muted); }
 .card-body { padding: var(--space-4); }
 .card-title { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: var(--text-title3); line-height: var(--lh-title3); }
@@ -209,7 +218,12 @@ html.no-tabbar .toasts { bottom: calc(var(--space-5) + env(safe-area-inset-botto
 .reasons[hidden] { display: none; }
 .reasons li { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
 .fav-btn { position: relative; z-index: 1; }
-.fav-btn.on-photo { position: absolute; top: calc(75cqw - var(--target-min) - var(--space-2)); right: var(--space-2); background: var(--glass-clear-bg); -webkit-backdrop-filter: var(--glass-clear-filter); backdrop-filter: var(--glass-clear-filter); color: #fff; box-shadow: 0 0 0 100vmax transparent; }
+/* Icon-only control over a photo: clear glass over the 55% dim layer, so the heart holds 3:1 even over a white photo. */
+.fav-btn.on-photo, .drink-hero .fav-btn { background: linear-gradient(var(--glass-dim), var(--glass-dim)), var(--glass-clear-bg);
+  -webkit-backdrop-filter: var(--glass-clear-filter); backdrop-filter: var(--glass-clear-filter); color: var(--glass-clear-fg, #fff); }
+.fav-btn.on-photo { position: absolute; top: calc(75cqw - var(--target-min) - var(--space-2)); right: var(--space-2); }
+/* The focus ring sits on the photo too: a dark halo around it keeps it visible on any picture. */
+.fav-btn.on-photo:focus-visible, .drink-hero .fav-btn:focus-visible { box-shadow: 0 0 0 2px var(--glass-dim), 0 0 0 5px var(--glass-dim); }
 .drink-card.compact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3); }
 .drink-card.compact .thumb { width: 72px; height: 72px; border-radius: var(--radius-m); object-fit: cover; flex: none; }
 .drink-card.compact .card-body { flex: 1 1 8rem; padding: 0; }
@@ -221,11 +235,15 @@ html.no-tabbar .toasts { bottom: calc(var(--space-5) + env(safe-area-inset-botto
 .ring { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ring-track { stroke: var(--color-surface-raised); }
 .ring-great { stroke: var(--color-success); } .ring-good { stroke: var(--color-warn); } .ring-partial { stroke: var(--color-text-muted); }
+.band-chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill);
+  font-size: var(--text-footnote); font-weight: var(--weight-semibold); }
+.match-row { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-3); }
+.alt-line:empty { display: none; }
 .score-num { font-size: var(--text-subhead); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
 
 /* ---- Drink detail ---- */
 .drink-hero { position: relative; margin: 0 calc(-1 * var(--space-4)) var(--space-4); }
-.drink-hero .fav-btn { position: absolute; right: var(--space-4); bottom: var(--space-3); background: var(--glass-clear-bg); color: #fff; }
+.drink-hero .fav-btn { position: absolute; right: var(--space-4); bottom: var(--space-3); }
 .drink-name { font-family: var(--font-display); }
 .labels { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
 .meta-chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-raised); font-size: var(--text-footnote); }
@@ -260,7 +278,19 @@ html.no-tabbar .toasts { bottom: calc(var(--space-5) + env(safe-area-inset-botto
 .deco-rule { height: 1px; background: var(--deco-rule); margin: var(--space-3) 0; }
 @supports not (backdrop-filter: blur(1px)) { .welcome { background: var(--color-surface); } }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .welcome { background: var(--color-surface); } }
-@media (forced-colors: active) { .score-num { forced-color-adjust: auto; } }
+/* Windows High Contrast / forced colours: shadows and background hairlines vanish, so give every surface a real border. */
+@media (forced-colors: active) {
+  .hero { forced-color-adjust: none; background: CanvasText; }
+  .hero-inner { background: Canvas; }
+  .card, .drink-card, .status-card, .banner-card, .toast, .welcome { border: 1px solid CanvasText; }
+  .tabbar, .sheet { border: 1px solid CanvasText; }
+  .topbar { border-bottom: 1px solid CanvasText; }
+  .ring-track { stroke: GrayText; }
+  .ring-value { stroke: Highlight; }
+  .switch-input::before { forced-color-adjust: none; background: ButtonText; }
+  .switch-input:checked { background: Highlight; }
+  .switch-input:checked::before { background: HighlightText; }
+}
 
 /* Atmosphere sits behind everything on its own layer, so the page background stays a plain colour for contrast checks. */
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--bg-atmosphere); pointer-events: none; }

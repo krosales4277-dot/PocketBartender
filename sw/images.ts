@@ -16,7 +16,7 @@ export async function trim(cache: Pick<Cache, "keys" | "delete">, max: number): 
  * so a good answer is a readable `ok` response and only that is kept. Failures to read or write the cache are ignored.
  */
 export async function imageCacheFirst(request: Request, caches: Pick<CacheStorage, "open">, fetcher: typeof fetch = fetch, cap = IMAGE_CAP): Promise<Response> {
-  let cache: Cache | null = null;
+  let cache: Cache | null;
   try {
     cache = await caches.open(IMAGE_CACHE);
     const hit = await cache.match(request);

@@ -3,7 +3,8 @@
 // Notes: knowledge/api-integration-expert/docs/thecocktaildb-api.md, docs/notes/classic-picks-ids.md.
 import { getStore } from "@netlify/blobs";
 import type { Config } from "@netlify/functions";
-import { classicPicksFor } from "../../src/data/classic-picks";
+import { IBA_CLASSICS, classicPicksFor } from "../../src/data/classic-picks";
+import { canonical, expandBar } from "../../src/lib/match";
 import { BLOB_STORES, blobKeys } from "../../src/shared/contracts/blobs";
 import { dayOf, CONTRACT_VERSION } from "../../src/shared/contracts/common";
 import {
@@ -219,21 +220,52 @@ async function lookup(c: Ctx, id: string): Promise<Response> {
 
 type Found = { ids: Set<string>; recipes: Map<string, Recipe> };
 
+/** Candidate-list shaping (Lou F2). */
+export const CLASSIC_SLOTS = 10; // of MAX_CANDIDATES, kept for IBA classics that use the user's ingredients
+export const MAX_COLD_CLASSIC_LOOKUPS = 8; // upstream lookups for classics not yet cached, per request
+export const MAX_QUERIES = 16; // ingredient names sent upstream (user's names plus what they imply)
+const MAX_PAIRS = 5;
+const CLASSIC_IDS: ReadonlySet<string> = new Set(IBA_CLASSICS.map((c) => c.id));
+const SPIRITS = new Set(["gin", "vodka", "light rum", "dark rum", "rum", "whiskey", "bourbon", "scotch", "blended whiskey", "tequila", "brandy", "cognac", "mezcal", "pisco", "cachaca", "rye whiskey"]);
+
+/** Query names: each user ingredient and what it implies (lime also queries lime juice), mapped back to the user's name. */
+export function queryPlan(names: readonly string[]): Map<string, Set<string>> {
+  const plan = new Map<string, Set<string>>();
+  const add = (q: string, origin: string) => {
+    if (!plan.has(q) && plan.size >= MAX_QUERIES) return;
+    (plan.get(q) ?? plan.set(q, new Set()).get(q)!).add(origin);
+  };
+  for (const n of names) add(canonical(n), n); // user's own names first, so the cap trims implied ones
+  for (const n of names) for (const x of expandBar([n])) add(x, n);
+  return plan;
+}
+
+/** Premium pairs: the top spirit with each other ingredient (never the whole list at once). */
+export function premiumPairs(queries: readonly string[]): string[][] {
+  const anchor = queries.find((q) => SPIRITS.has(q)) ?? queries[0];
+  if (!anchor) return [];
+  return queries.filter((q) => q !== anchor).slice(0, MAX_PAIRS).map((q) => [anchor, q]);
+}
+
+const numId = (id: string) => Number(id);
+
 async function candidates(c: Ctx, names: readonly string[]): Promise<Response> {
   const nowMs = c.now.getTime();
-  const perName = new Map<string, Set<string>>(); // ingredient -> ids that list it
-  const known = new Map<string, Recipe>(); // full records we already have (from name search)
+  const plan = queryPlan(names);
+  const queries = [...plan.keys()];
+  const perQuery = new Map<string, Set<string>>(); // query -> ids that list it
+  const known = new Map<string, Recipe>(); // full records we already have
   const errors: unknown[] = [];
   const toFetch: string[] = [];
 
-  for (const name of names) {
-    const cached = asIds(await readCache(c.store, tier(blobKeys.filterByIngredient(name), c.premium), TTL.filter, nowMs));
-    if (cached) perName.set(name, new Set(cached));
-    else toFetch.push(name);
+  for (const q of queries) {
+    const cached = asIds(await readCache(c.store, tier(blobKeys.filterByIngredient(q), c.premium), TTL.filter, nowMs));
+    if (cached) perQuery.set(q, new Set(cached));
+    else toFetch.push(q);
   }
 
   // Upstream jobs, one request each. Free key: filter.php?i= returns a single row (verified), so we add
-  // search.php?s= (drinks with the ingredient in the name). Premium: complete single filters + one multi filter.
+  // search.php?s= (drinks with the ingredient in the name). Premium: complete single filters + a few pair filters.
   const found = new Map<string, Found>(toFetch.map((n) => [n, { ids: new Set<string>(), recipes: new Map<string, Recipe>() }]));
   const okParts = new Map<string, number>();
   const jobs: (() => Promise<void>)[] = [];
@@ -254,16 +286,18 @@ async function candidates(c: Ctx, names: readonly string[]): Promise<Response> {
       });
     }
   }
-  const multi = new Set<string>();
-  if (c.premium && names.length >= 2) {
-    jobs.push(async () => { for (const s of await c.client.filterByIngredients([...names])) multi.add(s.id); });
+  const pairHits = new Map<string, number>(); // id -> pair filters that list it
+  if (c.premium) {
+    for (const pair of premiumPairs(queries)) {
+      jobs.push(async () => { for (const s of await c.client.filterByIngredients(pair)) pairHits.set(s.id, (pairHits.get(s.id) ?? 0) + 1); });
+    }
   }
   const res = await runPool(jobs, MAX_IN_FLIGHT, c.dlFirst);
   errors.push(...res.errors);
 
   for (const name of toFetch) {
     const f = found.get(name)!;
-    perName.set(name, f.ids);
+    perQuery.set(name, f.ids);
     for (const [id, r] of f.recipes) known.set(id, r);
     if (okParts.get(name) === parts) {
       await writeCache(c.store, tier(blobKeys.filterByIngredient(name), c.premium), [...f.ids], nowMs); // only complete results are cached
@@ -272,27 +306,64 @@ async function candidates(c: Ctx, names: readonly string[]): Promise<Response> {
   // Records from name searches are full recipes: keep them for 7 days so lookup and picks reuse them.
   for (const [id, r] of known) await writeCache(c.store, tier(blobKeys.lookup(id), c.premium), r, nowMs);
 
-  // Rank: ids listed by the most of the user's ingredients first (and by the Premium all-ingredients filter), then by id.
-  const score = new Map<string, number>();
-  for (const ids of perName.values()) for (const id of ids) score.set(id, (score.get(id) ?? 0) + 1);
-  for (const id of multi) score.set(id, (score.get(id) ?? 0) + 100);
-  const ranked = [...score.entries()].sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0])).slice(0, MAX_CANDIDATES).map(([id]) => id);
-
-  const drinks: Recipe[] = [];
-  const need: string[] = [];
-  for (const id of ranked) {
-    const have = known.get(id);
-    if (have) drinks.push(have);
-    else need.push(id);
+  // Score from the filters: how many of the user's own ingredients list the drink (an implied name counts for its origin).
+  const originIds = new Map<string, Set<string>>();
+  for (const [q, ids] of perQuery) for (const origin of plan.get(q) ?? []) {
+    const set = originIds.get(origin) ?? originIds.set(origin, new Set()).get(origin)!;
+    for (const id of ids) set.add(id);
   }
-  const looked = await lookupMany(c, need);
-  errors.push(...looked.errors);
-  drinks.push(...looked.recipes);
+  const filterScore = new Map<string, number>();
+  for (const ids of originIds.values()) for (const id of ids) filterScore.set(id, (filterScore.get(id) ?? 0) + 1);
+  for (const [id, n] of pairHits) filterScore.set(id, (filterScore.get(id) ?? 0) + 50 * n);
 
-  const complete = errors.length === 0 && res.skipped === 0 && looked.complete;
+  // Same score from a full recipe (used for classics, which no filter listed): user ingredients the recipe uses.
+  const originSets = names.map((n) => expandBar([n]));
+  const recipeHits = (r: Recipe): number => {
+    const have = new Set(r.ingredients.map((i) => canonical(i.name)));
+    return originSets.filter((set) => [...set].some((x) => have.has(x))).length;
+  };
+  const scoreOf = (r: Recipe): number => Math.max(filterScore.get(r.id) ?? 0, recipeHits(r));
+
+  // IBA classics by id (7-day lookup cache). Warm ones cost nothing; cold ones are capped per request.
+  const warm: Recipe[] = [];
+  const cold: string[] = [];
+  const wanted = IBA_CLASSICS.map((cl) => cl.id).filter((id) => !known.has(id));
+  for (let i = 0; i < wanted.length; i += 20) {
+    const chunk = wanted.slice(i, i + 20);
+    const hits = await Promise.all(chunk.map(async (id) => asRecipe(await readCache(c.store, tier(blobKeys.lookup(id), c.premium), TTL.lookup, nowMs))));
+    chunk.forEach((id, k) => {
+      const r = hits[k];
+      if (r && r.id === id) { known.set(id, r); warm.push(r); } else cold.push(id);
+    });
+  }
+  for (const id of CLASSIC_IDS) { const r = known.get(id); if (r && !warm.includes(r)) warm.push(r); } // classics found by name search
+  const coldIds = cold.slice(0, MAX_COLD_CLASSIC_LOOKUPS);
+  const warmQualifying = warm.filter((r) => scoreOf(r) > 0).length;
+
+  // General picks: best by filter score, id as the tie-break until the recipes are in; leave room for the classics.
+  const classicRoom = Math.min(CLASSIC_SLOTS, warmQualifying + coldIds.length);
+  const general = [...filterScore.entries()]
+    .filter(([id]) => !(CLASSIC_IDS.has(id) && known.has(id)))
+    .sort((a, b) => b[1] - a[1] || numId(a[0]) - numId(b[0]))
+    .slice(0, MAX_CANDIDATES - classicRoom)
+    .map(([id]) => id);
+  const need = general.filter((id) => !known.has(id));
+  const looked = await lookupMany(c, [...need, ...coldIds.filter((id) => !need.includes(id))]);
+  errors.push(...looked.errors);
+
+  const pool = new Map<string, Recipe>();
+  for (const id of general) { const r = known.get(id); if (r) pool.set(id, r); }
+  for (const r of [...warm, ...looked.recipes]) pool.set(r.id, r);
+  const cmp = (a: Recipe, b: Recipe) => scoreOf(b) - scoreOf(a) || a.ingredients.length - b.ingredients.length || numId(a.id) - numId(b.id);
+  const everything = [...pool.values()].filter((r) => scoreOf(r) > 0 || general.includes(r.id));
+  const classics = everything.filter((r) => CLASSIC_IDS.has(r.id)).sort(cmp).slice(0, CLASSIC_SLOTS);
+  const taken = new Set(classics.map((r) => r.id));
+  const rest = everything.filter((r) => !taken.has(r.id)).sort(cmp).slice(0, MAX_CANDIDATES - classics.length);
+  const drinks = [...classics, ...rest].sort(cmp);
+
+  // A classic that isn't found upstream or wasn't reached is no reason to call the answer partial; a missing general pick is.
+  const complete = errors.length === 0 && res.skipped === 0 && need.every((id) => pool.has(id));
   if (drinks.length === 0 && !complete) return errorResponseFor(errors, new CocktailDbError("timeout", "deadline"));
-  const order = new Map(ranked.map((id, i) => [id, i] as const));
-  drinks.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   return ok({ version: CONTRACT_VERSION, drinks: drinks.slice(0, MAX_CANDIDATES) } satisfies CandidatesResponse, complete ? CACHE.candidates : CACHE.partial);
 }
 

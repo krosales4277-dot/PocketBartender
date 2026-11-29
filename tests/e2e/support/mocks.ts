@@ -42,7 +42,7 @@ export async function mockDrinks(target: Page | BrowserContext, opts: Partial<Dr
 }
 
 export async function mockImages(target: Page | BrowserContext): Promise<void> {
-  await target.route("https://www.thecocktaildb.com/images/**", (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+  await target.route("https://www.thecocktaildb.com/images/**", (route) => route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PNG }));
 }
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");

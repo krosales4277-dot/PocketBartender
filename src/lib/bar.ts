@@ -11,20 +11,20 @@ export const STAPLES: readonly string[] = ["ice", "water", "salt", "sugar"];
 
 /** Common TheCocktailDB ingredient names offered as suggestions (names only, never recipes or measures). */
 export const INGREDIENT_VOCABULARY: readonly string[] = [
-  "gin", "vodka", "light rum", "dark rum", "rum", "tequila", "bourbon", "blended whiskey", "rye whiskey", "scotch", "whiskey", "brandy", "cognac", "mezcal",
+  "gin", "vodka", "light rum", "dark rum", "rum", "tequila", "bourbon", "blended whiskey", "rye whiskey", "scotch", "scotch whisky", "whiskey", "whisky", "brandy", "cognac", "mezcal",
   "triple sec", "amaretto", "coffee liqueur", "campari", "aperol", "sweet vermouth", "dry vermouth", "baileys irish cream", "peach schnapps", "kahlua",
   "creme de cacao", "creme de menthe", "maraschino liqueur", "blue curacao", "elderflower liqueur", "prosecco", "champagne", "red wine", "white wine", "beer",
   "lime juice", "lemon juice", "orange juice", "pineapple juice", "cranberry juice", "grapefruit juice", "apple juice", "tomato juice",
   "sugar syrup", "grenadine", "honey", "agave syrup", "angostura bitters", "orange bitters",
-  "soda water", "tonic water", "ginger beer", "ginger ale", "coca-cola", "sprite", "lemonade", "milk", "cream", "coconut milk", "coffee",
+  "soda water", "club soda", "tonic water", "ginger beer", "ginger ale", "coca-cola", "sprite", "lemonade", "milk", "cream", "coconut milk", "coffee",
   "lime", "lemon", "orange", "mint", "egg white", "egg yolk", "cherry", "maraschino cherry", "olive", "cinnamon", "nutmeg",
   "ice", "water", "salt", "sugar", "powdered sugar",
 ];
 
 const GROUPS = [
-  { id: "spirits", label: "Spirits", names: ["gin", "vodka", "light rum", "dark rum", "rum", "tequila", "bourbon", "blended whiskey", "rye whiskey", "scotch", "whiskey", "brandy", "cognac", "mezcal"] },
-  { id: "liqueurs", label: "Liqueurs", names: ["triple sec", "amaretto", "coffee liqueur", "campari", "aperol", "sweet vermouth", "dry vermouth", "baileys irish cream", "peach schnapps", "kahlua", "creme de cacao", "creme de menthe", "maraschino liqueur", "blue curacao", "elderflower liqueur", "prosecco", "champagne", "red wine", "white wine"] },
-  { id: "mixers", label: "Mixers", names: ["lime juice", "lemon juice", "orange juice", "pineapple juice", "cranberry juice", "grapefruit juice", "apple juice", "tomato juice", "sugar syrup", "grenadine", "soda water", "tonic water", "ginger beer", "ginger ale", "coca-cola", "sprite", "lemonade", "milk", "cream", "coconut milk", "coffee", "honey", "agave syrup"] },
+  { id: "spirits", label: "Spirits", names: ["gin", "vodka", "light rum", "dark rum", "rum", "tequila", "bourbon", "blended whiskey", "rye whiskey", "scotch", "scotch whisky", "whiskey", "whisky", "brandy", "cognac", "mezcal"] },
+  { id: "liqueurs", label: "Liqueurs and wine", names: ["triple sec", "amaretto", "coffee liqueur", "campari", "aperol", "sweet vermouth", "dry vermouth", "baileys irish cream", "peach schnapps", "kahlua", "creme de cacao", "creme de menthe", "maraschino liqueur", "blue curacao", "elderflower liqueur", "prosecco", "champagne", "red wine", "white wine"] },
+  { id: "mixers", label: "Mixers", names: ["lime juice", "lemon juice", "orange juice", "pineapple juice", "cranberry juice", "grapefruit juice", "apple juice", "tomato juice", "sugar syrup", "grenadine", "soda water", "club soda", "tonic water", "ginger beer", "ginger ale", "coca-cola", "sprite", "lemonade", "milk", "cream", "coconut milk", "coffee", "honey", "agave syrup"] },
 ] as const;
 
 export type GroupId = (typeof GROUPS)[number]["id"] | "other";

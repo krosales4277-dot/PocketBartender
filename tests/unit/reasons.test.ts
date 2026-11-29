@@ -84,3 +84,18 @@ describe("balance reason", () => {
     expect(tmpl(rec("L", [["Tequila", "50 ml"], ["Lime juice", "15 ml"], ["Triple sec", "20 ml"]]), ["Tequila", "Lime juice", "Triple sec"])).toBe("liqueur sour");
   });
 });
+
+describe("reasons with an empty bar (AC-HOME-4)", () => {
+  it("gives no allHave, missingOne, missingFew or substitution when nothing is on the bar", () => {
+    for (const bar of [[], ["  "]]) {
+      for (const d of [margarita, sour, rec("Three", [["Gin", "2 oz"], ["Vodka", "1 oz"], ["Rum", "1 oz"]])]) {
+        const k = keys(reasons(d, bar));
+        for (const banned of ["allHave", "missingOne", "missingFew", "substitution"]) expect(k).not.toContain(banned);
+      }
+    }
+  });
+  it("still gives iba and the source reason", () => {
+    expect(keys(reasons(margarita, [], { source: "classics" }))).toContain("classic");
+    expect(keys(reasons(margarita, []))).toContain("iba");
+  });
+});
