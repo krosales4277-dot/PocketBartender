@@ -2,7 +2,7 @@
 import { h } from "../lib/dom";
 import { svgIcon } from "../lib/sprite";
 import { announce } from "../lib/announce";
-import { bar, displayName, resolveInput, suggestions } from "../lib/bar";
+import { displayName, resolveInput, suggestions } from "../lib/bar";
 import { nextId } from "./components";
 import { COPY } from "./copy";
 
@@ -53,7 +53,6 @@ export function ingredientCombobox(opts: ComboOptions): { el: HTMLElement; input
     note.replaceChildren();
     extra.replaceChildren();
     if (r.kind === "empty") return;
-    let name: string;
     if (r.kind === "unknown" && !force && navigator.onLine) {
       note.append(svgIcon("info", "s"), COPY.barNoMatch(r.text));
       if (r.closest) {
@@ -66,15 +65,15 @@ export function ingredientCombobox(opts: ComboOptions): { el: HTMLElement; input
       extra.append(anyway);
       return;
     }
-    name = r.kind === "ok" ? r.name : r.kind === "unknown" ? r.text.toLowerCase() : "";
+    const name = r.kind === "ok" ? r.name : r.kind === "unknown" ? r.text.toLowerCase() : "";
     if (!name) return;
     if (opts.has(name)) { const msg = COPY.barDuplicate(displayName(name)); note.append(svgIcon("info", "s"), msg); announce(msg); return; }
+    input.value = "";
+    close();
     const added = await opts.onAdd(name);
     if (!added) { const msg = COPY.barDuplicate(displayName(name)); note.append(svgIcon("info", "s"), msg); announce(msg); return; }
     announce(`Added ${displayName(name)}`);
     if (r.kind === "ok" && r.mappedFrom) note.append(svgIcon("check", "s"), COPY.barMapped(displayName(name)));
-    input.value = "";
-    close();
     input.focus();
   }
 

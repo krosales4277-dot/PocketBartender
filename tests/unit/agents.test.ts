@@ -13,7 +13,6 @@ import {
   parseFrontmatter,
   FrontmatterError,
 } from "../../netlify/functions/_shared/agents";
-import { isAllowedModelId, modelForRoute, resolveModel } from "../../netlify/functions/_shared/models";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const EXPECTED: Record<string, { firstName: string; model: string }> = {
@@ -147,9 +146,11 @@ describe("parseFrontmatter / parseAgentFile", () => {
     expect(() => parseFrontmatter("---\nname: a\nname: b\n---\n")).toThrow(/duplicate/);
   });
 
-  it("maps unknown models to the safe default and ignores unknown colours", () => {
-    const a = parseAgentFile("demo-agent", good.replace("model: haiku", "model: gpt-9").replace("color: pink", "color: '#fff'"));
-    expect(a.card.modelAlias).toBe("opus");
+  it("refuses an unknown model (never a silent fallback) and ignores unknown colours", () => {
+    expect(() => parseAgentFile("demo-agent", good.replace("model: haiku", "model: gpt-9"))).toThrow(/allow-list/);
+    expect(() => parseAgentFile("demo-agent", good.replace("model: haiku", "model: claude-opus-4-1"))).toThrow(/allow-list/);
+    const a = parseAgentFile("demo-agent", good.replace("color: pink", "color: '#fff'"));
+    expect(a.card.modelAlias).toBe("haiku");
     expect(a.card.color).toBeNull();
   });
 
@@ -161,30 +162,6 @@ describe("parseFrontmatter / parseAgentFile", () => {
 
   it("returns an empty personality when the section is missing", () => {
     expect(firstPersonalityParagraph("# Title\n\nNo personality here.")).toBe("");
-  });
-});
-
-describe("models allow-list", () => {
-  it("maps every frontmatter alias to its current API model", () => {
-    expect(resolveModel("opus").id).toBe("claude-opus-5-5");
-    expect(resolveModel("sonnet").id).toBe("claude-sonnet-5-5");
-    expect(resolveModel("haiku").id).toBe("claude-haiku-5-5");
-    expect(resolveModel("fable").id).toBe("claude-fable-5-2");
-    expect(resolveModel("inherit")).toMatchObject({ alias: "opus", fellBack: false });
-    expect(resolveModel(undefined)).toMatchObject({ alias: "opus", fellBack: false });
-    expect(resolveModel(" Sonnet ").alias).toBe("sonnet");
-  });
-
-  it("accepts full IDs only when they are on the allow-list", () => {
-    expect(resolveModel("claude-sonnet-5-5")).toMatchObject({ alias: "sonnet", fellBack: false });
-    expect(resolveModel("claude-opus-4-1")).toMatchObject({ alias: "opus", fellBack: true });
-    expect(resolveModel("../../etc")).toMatchObject({ alias: "opus", fellBack: true });
-    expect(isAllowedModelId("claude-fable-5-2")).toBe(true);
-    expect(isAllowedModelId("claude-mythos-5-2")).toBe(false);
-  });
-
-  it("gives /api/vision a fixed server-side model", () => {
-    expect(modelForRoute("vision").id).toBe("claude-opus-5-5");
   });
 });
 

@@ -6,7 +6,7 @@ import { favourites, inWindow, type Favourite } from "../lib/favourites";
 import { getPicks, ApiFailure, rememberRecipes } from "../lib/api";
 import { loadPrefs, savePrefs } from "../lib/prefs";
 import type { PicksResponse } from "../shared/contracts/drinks";
-import { button, drinkCard, linkButton, rateLimitedCard, segmented, skeletonCards, statusCard } from "./components";
+import { compact, button, drinkCard, linkButton, rateLimitedCard, segmented, skeletonCards, statusCard } from "./components";
 import { cardContext, nonAlcoholicOf, rankRecipes } from "./ranking";
 import { COPY } from "./copy";
 import { openWelcome, shouldWelcome } from "./welcome";
@@ -51,14 +51,14 @@ export const homeView: View = (ctx) => {
       let ranked = rankRecipes(data.drinks, names, prefs.staples);
       if (mocktailsOnly) ranked = ranked.filter((r) => !/^alcoholic$/i.test((r.recipe.alcoholic ?? "Alcoholic").trim()));
       const nonAlc = nonAlcoholicOf(data.drinks);
-      picksHost.replaceChildren(
+      picksHost.replaceChildren(...compact(
         h("h2", { id: "picks-title" }, popular ? COPY.topTitle : COPY.classicsTitle),
         h("p", { class: "muted" }, popular ? COPY.topSub : COPY.classicsSub),
         fromCache ? h("p", { class: "muted" }, COPY.offlineCached) : null,
         names.length === 0 ? h("div", { class: "banner-card" }, h("p", {}, COPY.noBar),
           h("div", { class: "actions" }, linkButton("Open My bar", "/bar", "btn btn-secondary"), linkButton(COPY.snapAction, "/snap", "btn btn-secondary", "camera"))) : null,
         h("div", { class: "stack" }, ...ranked.slice(0, 5).map((i) => drinkCard(i.recipe, cardContext(i, names, prefs.staples, nonAlc, popular ? "popular" : "classics")))),
-      );
+      ));
     };
     if (cachedPicks) render(cachedPicks, false);
     else { picksHost.replaceChildren(h("h2", { id: "picks-title" }, "Today's picks"), skeletonCards(3)); }

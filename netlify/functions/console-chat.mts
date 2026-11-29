@@ -76,7 +76,7 @@ export async function handle(req: Request, deps: ChatDeps = realDeps()): Promise
   if (!consoleEnabled(deps.env)) return consoleDisabledResponse();
   let auth;
   try {
-    auth = await requireConsoleWrite(req, deps.auth);
+    auth = await requireConsoleWrite(req, { ...deps.auth, env: deps.auth.env ?? deps.env });
   } catch (e) {
     return authErrorResponse(e);
   }

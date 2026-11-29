@@ -4,10 +4,24 @@
 > Supabase, Google Cloud and Netlify dashboards. Agents never create projects, apply SQL or touch these dashboards.
 > Decisions: D7, D8 (#4 sign-in scope, #6 roles, #7 Approve, #8 previews). Design: `docs/06-auth-and-roles.md`.
 >
-> **Verification status.** supabase.com and developers.google.com could not be read when this was written
-> (2026-11-28). Dashboard menu names and Supabase defaults marked **PENDING VERIFICATION** are the team's best
-> knowledge; if a screen looks different, follow the intent of the step and tell Juno so the runbook gets fixed.
-> Facts marked **(source: package)** come from the `@supabase/auth-js` 2.119.2 source in `node_modules`.
+> **Verification status (2026-11-29).** Checked against the official docs (supabase.com, developers.google.com)
+> and, where the docs are silent, the Supabase Auth server source (github.com/supabase/auth, `master`) and
+> `@supabase/auth-js` 2.119.2. Each fact carries its source; the "Verification record" at the end lists what was
+> verified and the one item that still needs a device test. Dashboard menu names change often: if a screen looks
+> different, follow the intent of the step and tell Juno.
+
+## Live status (production project, 2026-11-29)
+
+| Item | State | How we know |
+|---|---|---|
+| Project created, Free plan | done (lead) | lead |
+| Signing key | **ES256 (ECC P-256)**, one key in the JWKS | Juno read the public JWKS endpoint (read-only, no key) on 2026-11-29 |
+| Email provider, Confirm email | **on** | lead; main session |
+| Google provider | **on** (Google Cloud client set up by the lead) | lead |
+| `0001_profiles.sql` | **applied** | main session verified (RLS on, one policy, `authenticated:SELECT`) |
+| `super_admin` granted | see the §6 log in `docs/06-auth-and-roles.md` | lead records it |
+| Advisor: `public.rls_auto_enable()` SECURITY DEFINER | **open, lead to decide** (step 8) | Supabase Security Advisor |
+| Custom SMTP | not yet (built-in sender: 2 emails/hour) | step 4 |
 
 **Never, at any step:** create, reveal, copy or store a Supabase **secret key** or **service-role key**. The
 app uses only the project URL and the **publishable** key. The Google client secret is entered in the Supabase
@@ -41,7 +55,7 @@ Placeholders used below: `<project-ref>` (20 lowercase letters/digits, from the 
 3. Region: the one closest to the Netlify Functions region (Netlify's default is US East, Ohio; pick
    **East US (Ohio)** if offered) (inference: fewer milliseconds on the per-request role check). Plan: Free.
 4. Wait until the project is ready. Note the **project URL** `https://<project-ref>.supabase.co` (Project
-   Settings → **Data API** or **API**, PENDING VERIFICATION of the menu name).
+   Settings → **Data API**; the keys are under Project Settings → **API Keys**).
 
 Worked when: the dashboard shows the project as healthy.
 
@@ -60,12 +74,16 @@ Our functions verify tokens with the project's public keys (JWKS) and **refuse**
 secret (HS256). A project that still signs with the legacy JWT secret makes every protected function answer
 `503 auth_not_configured`.
 
-1. Project Settings → **JWT Keys** (PENDING VERIFICATION: may be called "JWT signing keys").
-2. If the current key is **Legacy JWT secret (HS256)**: choose **Migrate JWT secret**, then create a standby key of
-   type **ECC (P-256)** (ES256; RSA (RS256) also works), then **Rotate keys** so the ECC key is the current key.
-   New projects may already use an ECC key (PENDING VERIFICATION of the default).
-3. Leave the legacy secret as "previously used" for at least one access-token lifetime (default believed to be
-   1 hour, PENDING VERIFICATION), then **revoke** it.
+1. Project Settings → **JWT Keys** → **JWT Signing Keys** (dashboard path `settings/jwt`; source:
+   https://supabase.com/docs/guides/auth/signing-keys).
+2. If the current key is **Legacy JWT secret (HS256)**: click **Migrate JWT secret**. Supabase imports the legacy
+   secret and creates a new asymmetric **standby** key. Then **Rotate keys** so the asymmetric key becomes the
+   current key. ECC (P-256, ES256) or RSA (RS256) both work with our guard. (Production already signs with ES256:
+   see "Live status".)
+3. Keep the legacy secret under **Previously used** for at least the access-token lifetime plus 15 minutes (with
+   the default 1 hour lifetime: 1 h 15 min, same page), then **revoke** it. Supabase's edge caches the JWKS for
+   10 minutes and recommends waiting at least 20 minutes after creating a standby key or revoking a key
+   (https://supabase.com/docs/guides/auth/jwts); our functions also cache it for 10 minutes.
 
 Worked when (terminal, no key needed; the JWKS is public by design):
 ```bash
@@ -73,11 +91,12 @@ curl -s https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
 ```
 shows `"keys": [ { … "alg": "ES256" … } ]` (or RS256). An empty `keys` list means step 2 isn't done.
 
-Undo: you can rotate back in the same screen, but the functions will then refuse every token.
+Undo: a revoked or previously used key can be moved back to standby and rotated to again (signing-keys page),
+but if the current key is a shared secret again the functions refuse every token.
 
 ## 4. Email sign-in settings
 
-Authentication → **Sign In / Providers** (PENDING VERIFICATION; older dashboards: Authentication → Providers):
+Authentication → **Sign In / Providers** (dashboard path `auth/providers`):
 
 | Setting | Value | Why |
 |---|---|---|
@@ -87,29 +106,34 @@ Authentication → **Sign In / Providers** (PENDING VERIFICATION; older dashboar
 | Confirm email | **On** | No session until the email is confirmed (source: package, `signUp` JSDoc) |
 | Secure email change | On | |
 | Secure password change | On | |
-| Minimum password length | **8** | Matches the app's rule "Use at least 8 characters" (`src/auth/messages.ts` `MIN_PASSWORD_LENGTH`, Wren's copy). Location PENDING VERIFICATION: under Email provider settings, or Authentication → **Policies / Attack Protection → Password requirements** |
+| Minimum password length | **8** | Matches the app's rule "Use at least 8 characters" (`src/auth/messages.ts` `MIN_PASSWORD_LENGTH`, Wren's copy). Set in the Email provider's password settings (https://supabase.com/docs/guides/auth/password-security) |
 | Password requirements (character classes) | None | Length over complexity; keeps password managers happy (WCAG 3.3.8) |
 
-Email sending: the built-in sender is for testing and is heavily rate-limited (PENDING VERIFICATION of the
-numbers). **Before launch**, set up custom SMTP: Authentication → **Emails → SMTP Settings**, sender
-`<support-email>`. Until then expect "Too many tries" when testing sign-ups quickly.
+Email sending: the built-in sender is "not meant for production", best-effort, and currently limited to **2 emails
+per hour** for the whole project (https://supabase.com/docs/guides/auth/auth-smtp,
+https://supabase.com/docs/guides/auth/rate-limits). **Before launch**, set up custom SMTP: Authentication →
+**Emails → SMTP Settings**, sender `<support-email>` (it then starts at 30 emails/hour, adjustable under
+Rate Limits). Until then expect "Too many tries" when testing sign-ups.
 
 ## 5. Email templates (token_hash links)
 
-Why: on iPhone, links in Mail open in Safari, not in the installed app. The default PKCE links need a secret
-stored in the browser that started sign-up, so they fail there. Links with a `token_hash` work in any browser:
-our pages call `verifyOtp({ token_hash, type })` (source: package, `verifyOtp` JSDoc mentions `TokenHash` in
-email templates). The pages also still accept the default `?code=` links, so changing the templates is safe to
-do in any order.
+Why: on iPhone, links in Mail open in Safari, not in the installed app. The default links (`{{ .ConfirmationURL }}`)
+send people through Supabase and back with a PKCE `?code=`, and that code can only be exchanged in the browser
+that started the flow (auth-js keeps the code verifier there; elsewhere it fails with
+`pkce_code_verifier_not_found`). Links with a `token_hash` work in any browser: our pages call
+`verifyOtp({ token_hash, type })`. This is Supabase's own documented pattern for the PKCE flow
+(https://supabase.com/docs/guides/auth/passwords, "PKCE flow" for sign-up and for password reset;
+https://supabase.com/docs/guides/auth/auth-email-templates for `{{ .SiteURL }}` and `{{ .TokenHash }}`). The pages
+still accept the default `?code=` links, so changing the templates is safe in any order.
 
-Authentication → **Emails → Templates** (PENDING VERIFICATION of the menu name). Replace only the link; keep the
-wording plain.
+Authentication → **Emails → Templates**. Replace only the link; keep the wording plain. Supabase's examples use
+`type=email` for sign-up confirmation; `/auth/confirm` accepts `email`, `signup` and `email_change`.
 
 **Confirm signup**: subject `Confirm your email for Pocket Bartender`, body:
 ```html
 <h2>Confirm your email</h2>
 <p>Tap the link to finish creating your Pocket Bartender account.</p>
-<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup">Confirm my email</a></p>
+<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm my email</a></p>
 <p>If you didn't sign up, you can ignore this email.</p>
 ```
 
@@ -129,9 +153,9 @@ wording plain.
 Magic link and Invite: not used; leave them as they are.
 
 The links use `{{ .SiteURL }}`, so they always go to the project's Site URL (step 6): production emails to the
-live site, preview-project emails to the preview project's Site URL. (`{{ .RedirectTo }}` isn't used because
-auth-js 2.119.2 appends its own `sb_flow_id` query parameter to the redirect URL (source: package,
-`appendFlowIdToRedirectTo`), which would break a hand-built query string.)
+live site, preview-project emails to the preview project's Site URL. (`{{ .RedirectTo }}` would also work, since
+the app passes exactly `<origin>/auth/confirm` or `<origin>/auth/reset`; `{{ .SiteURL }}` is simpler and can't be
+steered by whoever calls sign-up.)
 
 Worked when: a sign-up email's link starts with `https://my-bartender-21.netlify.app/auth/confirm?token_hash=`.
 
@@ -158,37 +182,49 @@ No wildcards (`/**`) and no localhost in the production project.
 | Redirect URLs | `http://localhost:8888/auth/callback` |
 | | `http://localhost:8888/auth/confirm` |
 | | `http://localhost:8888/auth/reset` |
-| | Deploy Previews (only if you set step 9's preview variables): `https://deploy-preview-*--my-bartender-21.netlify.app/auth/callback`, and the same for `/auth/confirm` and `/auth/reset` (wildcard syntax PENDING VERIFICATION) |
+| | Deploy Previews (only if you set step 9's preview variables): `https://deploy-preview-*--my-bartender-21.netlify.app/auth/*` |
 
 If you decide to use a **single** project after all: add the three localhost URLs to the production project
 while developing and remove them before launch, and ask `netlify-engineer` to turn off Deploy Previews for
 fork pull requests.
 
-Query strings: the app's redirect URLs are exactly the ones above, but auth-js adds `?sb_flow_id=…` to them
-(source: package). Supabase is expected to match the allow-list on the URL without the query (inference,
-PENDING VERIFICATION). If Google sign-in comes back to the home page instead of `/auth/callback`, tell Juno.
+How Supabase checks redirect URLs (https://supabase.com/docs/guides/auth/redirect-urls; Supabase Auth source
+`internal/utilities/request.go`, `IsRedirectURLValid`):
+* Any URL on the **Site URL's own scheme, host and port** is accepted whatever its path; other URLs must match an
+  allow-list entry. Entries are globs matched against the **full URL including the query** (only the fragment is
+  ignored): `*` matches any run of characters except `.` and `/`, `**` matches anything. A URL that matches
+  nothing falls back to the Site URL.
+* So on production the three exact entries record intent (the Site URL origin already covers them); entries matter
+  for every other origin (previews, localhost on another port).
+* auth-js only adds `?sb_flow_id=` when the experimental `appendPkceFlowIdToRedirects` option is on (default off,
+  auth-js 2.119.2 `lib/types.ts`). We don't turn it on, so redirect URLs stay exact.
+* Deploy Preview entries can be tight instead of `/**`: `https://deploy-preview-*--my-bartender-21.netlify.app/auth/*`
+  (one entry covers callback, confirm and reset; `*` can't cross a `/` or `.`).
+* Loopback addresses (`127.0.0.1`, `::1`) are always accepted by the server (same source file). That only reaches
+  the person's own device, and PKCE makes a stolen code useless without the verifier.
 
 ## 7. Continue with Google
 
-**Google Cloud console** (https://console.cloud.google.com, PENDING VERIFICATION of menu names; Google has
-renamed this area "Google Auth Platform"):
+**Google Cloud console → Google Auth Platform** (https://console.cloud.google.com/auth/overview; steps from
+https://supabase.com/docs/guides/auth/social-login/auth-google):
 
 1. Create or pick a project `pocket-bartender`.
-2. **OAuth consent screen / Branding**: User type **External**. App name `Pocket Bartender`, user support email
-   `<support-email>`, developer contact `<support-email>`. App home page `https://my-bartender-21.netlify.app`,
-   privacy policy link: the app's privacy page when it exists. Authorised domain: `supabase.co` (the redirect
-   goes there).
-3. **Data access / Scopes**: only `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`. Nothing else.
-4. **Audience**: publish the app (In production) so anyone can sign in; basic scopes don't need Google's review
-   (PENDING VERIFICATION).
+2. **Branding**: app name `Pocket Bartender`, user support email `<support-email>`, developer contact
+   `<support-email>`, app home page `https://my-bartender-21.netlify.app`, privacy policy link: the app's privacy
+   page when it exists. Authorised domain: `supabase.co` (the redirect goes there). Brand verification (your name
+   and logo instead of the Supabase project id on Google's screen) is a separate manual review under **Verification**.
+3. **Data Access (Scopes)**: only `openid` (add it by hand), `.../auth/userinfo.email` and
+   `.../auth/userinfo.profile` (added by default). Nothing else: extra sensitive scopes trigger Google's review.
+4. **Audience**: user type **External**; publish the app (In production) so anyone can sign in.
 5. **Clients → Create client → Web application**, name `Pocket Bartender (Supabase)`.
    * Authorised JavaScript origins: none needed (the sign-in is a full-page redirect).
-   * Authorised redirect URIs: `https://<project-ref>.supabase.co/auth/v1/callback`, and for the preview
+   * **Authorised redirect URIs**: `https://<project-ref>.supabase.co/auth/v1/callback`, and for the preview
      project also `https://<preview-ref>.supabase.co/auth/v1/callback` (or make a second client).
 6. Copy the **Client ID** and **Client secret** straight into the next step. Don't save them anywhere else.
 
 **Supabase** → Authentication → **Sign In / Providers → Google**: **Enable**, paste Client ID and Client secret,
-**Save**. (The callback URL shown there must equal the redirect URI from 5.) "Skip nonce check": off.
+**Save**. (The callback URL shown there must equal the redirect URI from 5.) "Skip nonce check": **off** (Supabase's guide only
+turns it on for native iOS sign-in, which we don't use).
 
 Worked when: in the app, **Continue with Google** shows Google's account picker with "Pocket Bartender", and you
 come back to `/auth/callback` and then to the screen you started from.
@@ -218,7 +254,23 @@ select
      where table_schema = 'public' and table_name = 'profiles' and grantee in ('anon', 'authenticated')) as api_grants;
 ```
 
-Also check the dashboard's **Advisors → Security** shows no warning for `profiles` (PENDING VERIFICATION of name).
+Also check the dashboard's **Advisors → Security Advisor** shows no warning for `profiles`.
+
+**Advisor note: `public.rls_auto_enable()` (lead to decide).** The production project has a pre-existing
+`SECURITY DEFINER` function `public.rls_auto_enable()` that our migration did not create. It matches Supabase's
+"auto enable Row Level Security" event-trigger example
+(https://supabase.com/docs/guides/database/postgres/event-triggers), and the Security Advisor flags it under lints
+0028/0029 ("anon / authenticated security definer function executable"). It returns `event_trigger`, so it can
+only run as an event trigger, not be called through the API (inference: PostgreSQL doesn't allow calling trigger
+functions directly). Low risk, and useful (new tables get RLS on). Options, the lead's choice:
+1. Keep it and clear the warning by removing execute rights the API roles don't need:
+   ```sql
+   -- rls-auto-enable-revoke (optional)
+   revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
+   ```
+2. Keep it as is and mark the advisor finding as accepted.
+3. Drop the event trigger and the function if nobody wants automatic RLS.
+Options 1 and 3 change the schema outside `0001`: Juno writes them as `0002_…sql` with a `prove-rls.ts` case first.
 
 Undo (deletes every role, including your super_admin):
 ```sql
@@ -258,13 +310,20 @@ the response header `Content-Security-Policy` contains `connect-src 'self' https
 1. In the app: **Settings → Sign in or create account**. Create your account with `<owner-email>` and confirm the
    email, or use Continue with Google.
 2. Supabase → **SQL Editor → New query** → paste the block below, replace `OWNER_EMAIL_PLACEHOLDER` with your
-   sign-in email **in the editor only** (never save it to the repo) → **Run**. It should say `UPDATE 1`.
-   The SQL editor runs as the database owner, which the app's API roles never are (PENDING VERIFICATION).
+   sign-in email **in the editor only** (never save it to the repo) → **Run**. It must report **`UPDATE 1`**.
+   `UPDATE 0` means the email is wrong or not confirmed yet (open the confirmation link first; Google accounts are
+   confirmed already). The grant only works for a confirmed email (D8 follow-up), so nobody can claim the owner's
+   address before the owner has proved they hold it. The SQL editor runs as the `postgres` role, which owns the
+   table; the app's API roles (`anon`, `authenticated`) never do.
    ```sql
    -- grant-super-admin
    update public.profiles
    set role = 'super_admin'
-   where id = (select id from auth.users where email = 'OWNER_EMAIL_PLACEHOLDER');
+   where id = (
+     select id from auth.users
+     where email = 'OWNER_EMAIL_PLACEHOLDER'
+       and email_confirmed_at is not null
+   );
    ```
 3. In the app, open **Settings**: the **Agents** row appears (the server answered 200 for
    `GET /api/console/agents`). No sign-out needed: the role is read on every request.
@@ -285,6 +344,22 @@ UPDATE grant, and a trigger blocks role changes from them even if one is added b
 Account deletion (D8 #12): Authentication → **Users** → the user → **Delete user**. The profile row is deleted
 with it (`on delete cascade`).
 
+## 10b. Optional: TOTP two-step sign-in for the owner (recommended, D8 #7)
+
+D8 #7 makes MFA for `super_admin` recommended, not required. Supabase supports app-authenticator (TOTP) MFA
+(https://supabase.com/docs/guides/auth/auth-mfa, https://supabase.com/docs/guides/auth/auth-mfa/totp): after a
+verified TOTP step the access token carries `aal: "aal2"` and an `amr` entry with method `totp`.
+
+1. Supabase → Authentication → **Multi-Factor** (dashboard path `auth/mfa`): check that **TOTP** enrollment and
+   verification are enabled.
+2. The app has no enrolment screen yet. When the lead wants this, ask Juno to add "Set up two-step sign-in"
+   (Enroll → QR code → Verify) to Settings and a TOTP step to the sign-in sheet.
+3. Then require it for Approve: the Approve function passes `requireAal2: true` to `requireRecentSuperAdmin`
+   (already supported and tested: `403 mfa_required`). That is a change in `netlify/`, so it goes through a normal
+   session with the lead's approval.
+
+Undo: set `requireAal2` back to `false`; unenrolling a factor drops the session to `aal1` at the next refresh.
+
 ## 11. Check that it all works
 
 | Check | How | Expected |
@@ -300,24 +375,33 @@ with it (`on delete cascade`).
 | Not owner | Second account → `/console` | "This area is only for the app owner." |
 | Owner | Your account → `/console` | Agents page loads |
 | Approve step-up | Wait 6 minutes after sign-in, Approve a proposal | "Confirm it's you" sheet, then Approve runs once |
-| amr survives refresh (QA, PENDING) | Stay signed in > 1 hour (token refresh), then Approve | still asks to confirm (sign-in time kept from the original sign-in, not the refresh) |
-| Google `amr` method (QA, PENDING) | Sign in with Google, Approve within 5 minutes | no re-auth sheet (the method is `oauth`) |
+| amr survives refresh (QA confirms) | Stay signed in > 1 hour (token refresh), then Approve | still asks to confirm: refresh keeps the original sign-in time (verification record) |
+| Google `amr` method (QA confirms) | Sign in with Google, Approve within 5 minutes | no re-auth sheet (method `oauth`, docs) |
 
 If something fails: Supabase → **Logs → Auth** shows the reason (never paste those logs into the repo; they
 contain emails). Functions answer with `{ "error": { "code": … } }`: `auth_not_configured` = step 3 or 9,
 `invalid_token` = wrong project URL or key in step 9, `no_profile` = step 8 (run the backfill).
 
-## PENDING VERIFICATION (to check when supabase.com and developers.google.com can be read)
+## Verification record
 
-* Dashboard menu names in steps 3–8 and the location of "Minimum password length".
-* Whether new projects already sign with an ECC key; the default access-token lifetime.
-* Template variables `{{ .SiteURL }}` and `{{ .TokenHash }}`, and whether `verifyOtp` accepts PKCE-flow token
-  hashes (prefixed `pkce_`) from these templates. If it doesn't, the pages fall back to "link expired" and QA
-  must report it; the default `?code=` links still work in the browser that signed up.
-* Redirect allow-list matching with the `sb_flow_id` query parameter and the Deploy Preview wildcard syntax.
-* Built-in email rate limits on the Free plan; Google's publishing rules for basic scopes.
-* That the SQL editor runs as the database owner (`postgres`).
+| Claim | Status | Source (read 2026-11-29) |
+|---|---|---|
+| Google sign-in is recorded in `amr` as method `oauth`; password as `password` | verified | https://supabase.com/docs/guides/auth/jwt-fields ("Authentication methods"), https://supabase.com/docs/guides/auth/auth-mfa (FAQ) |
+| `amr` timestamps survive token refresh | verified from source | `amr[].timestamp` = `mfa_amr_claims.updated_at` (`internal/models/sessions.go` `CalculateAALAndAMR`), written only by `AddClaimToSession`, which runs on sign-in and verification (`internal/tokens/service.go` `IssueRefreshToken`, `internal/api/token.go`), never in `RefreshTokenGrant`. The docs only say `amr` lists "methods the user has used so far". QA still confirms on the live project (step 11) |
+| `verifyOtp({ token_hash, type })` works for PKCE-flow email links, in any browser | verified | https://supabase.com/docs/guides/auth/passwords ("PKCE flow", sign-up and reset) |
+| A PKCE `?code=` email link opened in another browser fails, though Supabase confirmed the email before redirecting | verified from source | auth-js `AuthPKCECodeVerifierMissingError` (`pkce_code_verifier_not_found`); Supabase Auth `internal/api/verify.go` (`signupVerify` confirms before the PKCE redirect). The app still doesn't claim "confirmed" then: it says the link opened in another browser and asks the person to sign in |
+| `sb_flow_id` in redirects | verified: not added (opt-in, default off) | auth-js 2.119.2 `lib/types.ts` `appendPkceFlowIdToRedirects` |
+| Allow-list matching, wildcards, Site URL origin always allowed | verified | https://supabase.com/docs/guides/auth/redirect-urls; Supabase Auth `internal/utilities/request.go` |
+| Template variables `{{ .SiteURL }}`, `{{ .TokenHash }}` | verified | https://supabase.com/docs/guides/auth/auth-email-templates |
+| Default access-token lifetime 1 hour; don't go below 5 minutes | verified | https://supabase.com/docs/guides/auth/sessions |
+| JWT signing keys: migrate, rotate, revoke; JWKS edge cache 10 min | verified | https://supabase.com/docs/guides/auth/signing-keys, https://supabase.com/docs/guides/auth/jwts |
+| Built-in email: 2 emails/hour, not for production | verified | https://supabase.com/docs/guides/auth/auth-smtp, https://supabase.com/docs/guides/auth/rate-limits |
+| New `public` tables can get every privilege for `anon`/`authenticated` (why `0001` revokes) | verified | https://supabase.com/docs/guides/database/postgres/row-level-security ("Grants and policies") |
+| `(select auth.uid())` in policies | verified (Supabase's own examples) | same page |
+| Google: Google Auth Platform menus, scopes, redirect URI = project `/auth/v1/callback` | verified | https://supabase.com/docs/guides/auth/social-login/auth-google |
+| SQL editor runs as `postgres` (table owner) | inference, consistent with the grant working on the live project | — |
+| Google sign-in from an installed iOS PWA returns to the PWA or to Safari | **unverified**: device test for `qa-engineer` | — |
 
-Sources: `@supabase/auth-js` 2.119.2 (`src/GoTrueClient.ts`, `src/lib/types.ts`, `src/lib/helpers.ts`,
-`src/lib/constants.ts`) read from `node_modules` on 2026-11-28; `knowledge/supabase-auth-engineer/docs/`;
-PostgreSQL 16 proof `tests/sql/prove-rls.ts`.
+Also used: `@supabase/auth-js` 2.119.2 (`src/GoTrueClient.ts`, `src/lib/types.ts`, `src/lib/helpers.ts`,
+`src/lib/errors.ts`) in `node_modules`; Supabase Auth server source (github.com/supabase/auth, `master`, files named
+above); PostgreSQL 16 proof `tests/sql/prove-rls.ts`.

@@ -1,41 +1,116 @@
-/* Sign-in sheet and /auth/* landing pages. Minimal, token variables only (Sable owns the look and may restyle).
-   No inline styles anywhere: CSP is style-src 'self'. */
+/* Sign-in sheet and /auth/* landing pages. Token variables only (Sable owns the look: docs/design/visual-spec.md
+   §3, §4.3, §4.6 and §7 J1–J9). No inline styles anywhere: CSP is style-src 'self'. The only raw colours are
+   Google's, through the --google-* tokens (branding guidelines exception, visual-spec §6). */
 .auth-sheet, .auth-page { display: flex; flex-direction: column; gap: var(--space-3); }
+.auth-page { max-width: 28rem; margin-inline: auto; width: 100%; }
 .auth-topbar { display: flex; justify-content: flex-start; }
 .auth-title { margin: 0; }
-.auth-title:focus { outline: none; }
+.auth-title:focus, .auth-page h1:focus { outline: none; }
 .auth-body { margin: 0; }
 .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
 .auth-field { display: flex; flex-direction: column; gap: var(--space-1); }
 .auth-label { font-weight: var(--weight-semibold); }
 .auth-hint { margin: 0; font-size: var(--text-footnote); line-height: var(--lh-footnote); color: var(--color-text-muted); }
+.auth-hidden { display: none; }
+
+/* J1/J2 Inputs: solid, 1 px border-strong, min 3rem (48 px), ≥16 px text, states. */
+.auth-input-wrap { position: relative; display: flex; }
 .auth-input {
-  min-height: var(--target-min); padding: var(--space-2) var(--space-3); font: inherit; font-size: max(1rem, var(--text-body));
-  color: var(--color-text); background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-m);
+  flex: 1; min-width: 0; min-height: 3rem; padding: var(--space-2) var(--space-3); font: inherit; font-size: max(1rem, var(--text-body));
+  color: var(--color-text); background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
 }
-.auth-input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+@media (hover: hover) { .auth-input:hover:not([readonly]) { border-color: var(--color-text-muted); } }
+.auth-input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; border-color: var(--color-focus); }
 .auth-input[readonly] { color: var(--color-text-muted); }
-.auth-input[aria-invalid="true"] { border-color: var(--color-danger); }
-.auth-field-error { margin: 0; color: var(--color-danger); font-size: var(--text-footnote); line-height: var(--lh-footnote); }
+.auth-input[aria-invalid="true"] { border: 2px solid var(--color-danger); }
+.has-toggle .auth-input { padding-inline-end: 48px; }
+
+/* J9 Password toggle: 44×44 icon button at the trailing edge, eye / eye-off, aria-pressed. */
+.auth-toggle {
+  position: absolute; inset-block: 0; inset-inline-end: 2px; margin-block: auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--target-min); height: var(--target-min); padding: 0;
+  color: var(--color-text); background: none; border: 1px solid transparent; border-radius: var(--radius-s); cursor: pointer;
+}
+.auth-toggle:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+/* J6 Field errors: icon + sentence, never colour alone. */
+.auth-field-error {
+  display: flex; gap: var(--space-2); align-items: flex-start; margin: 0;
+  color: var(--color-danger); font-size: var(--text-footnote); line-height: var(--lh-footnote);
+}
 .auth-field-error[hidden] { display: none; }
-.auth-status { margin: 0; min-height: 0; }
-.auth-status:empty { display: none; }
-.auth-status.is-error { color: var(--color-danger); }
-.auth-wide { width: 100%; min-height: var(--target-min); }
+.auth-field-error .icon { flex: none; margin-top: 0.1em; }
+
+/* J7 Status (live region): always rendered (no display:none, so updates are announced); empty takes no space. */
+.auth-status { margin: 0; }
+.auth-status:focus { outline: none; }
+.auth-status:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.auth-status.is-error, .auth-status.is-ok {
+  display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-3);
+  border-left: 3px solid var(--color-danger); background: var(--color-surface-raised); color: var(--color-text);
+  border-radius: var(--radius-s);
+}
+.auth-status.is-ok { border-left-color: var(--color-success); }
+.auth-status.is-error .icon { color: var(--color-danger); flex: none; margin-top: 0.15em; }
+.auth-status.is-ok .icon { color: var(--color-success); flex: none; margin-top: 0.15em; }
+
+/* Buttons. Busy = aria-disabled + aria-busy + busy label (auth.busy.*) + spinner; the button keeps its width. */
+.auth-wide { width: 100%; min-height: var(--target-min); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.auth-wide:focus-visible, .auth-link-btn:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+[aria-disabled="true"] { cursor: not-allowed; }
+.btn[aria-disabled="true"]:not([aria-busy="true"]), .auth-google[aria-disabled="true"]:not([aria-busy="true"]), .auth-link-btn[aria-disabled="true"] { opacity: .5; }
+.auth-spin { animation: auth-spin var(--dur-spin) linear infinite; }
+.auth-actions { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* J3 Links (text buttons): underlined, never colour alone. The sheet and the page card are thick glass or solid,
+   where --color-link is allowed and tested; inside regular glass use --color-text (link rule, visual-spec §1). */
 .auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
 .auth-link-btn {
   min-height: var(--target-min); min-width: var(--target-min); padding: 0 var(--space-2); font: inherit;
-  color: var(--color-link); background: none; border: 0; border-radius: var(--radius-s); cursor: pointer;
+  color: var(--color-link); text-decoration: underline; text-underline-offset: 0.15em;
+  background: none; border: 1px solid transparent; border-radius: var(--radius-s); cursor: pointer;
 }
-.auth-link-btn:focus-visible, .auth-wide:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
-.auth-toggle { align-self: flex-start; }
-.auth-toggle[aria-pressed="true"] { text-decoration: underline; }
-.auth-danger { color: var(--color-danger); }
+@media (hover: hover) { .auth-link-btn:hover { color: var(--color-text); } }
+.auth-cancel { color: var(--color-text); }
+
+/* J4 Continue with Google (Google sign-in branding guidelines; colours via --google-* tokens). */
+.auth-google {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3);
+  width: 100%; min-height: var(--target-min); padding: 0 var(--space-5); font: inherit; font-weight: var(--weight-semibold);
+  color: var(--google-fg); background: var(--google-bg); border: 1px solid var(--google-border);
+  border-radius: var(--radius-pill); cursor: pointer;
+}
+.auth-google-g { width: 20px; height: 20px; flex: none; }
+.auth-google:active:not([aria-disabled="true"]) { transform: scale(0.97); }
+.auth-google:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+@media (hover: hover) { .auth-google:hover:not([aria-disabled="true"]) { filter: brightness(.97); } }
+
+/* J5 Divider: decorative lines. */
 .auth-divider { display: flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--color-text-muted); }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--color-border); }
+
+/* J8 Spinner on landing pages: --dur-spin (0 under reduced motion, so a static arc remains), text beside it. */
+.auth-working { display: flex; align-items: center; gap: var(--space-3); }
 .auth-spinner {
-  width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--color-border); border-top-color: var(--color-accent);
-  animation: auth-spin 1s linear infinite;
+  flex: none; width: 32px; height: 32px; border-radius: 50%;
+  border: 3px solid var(--color-border-strong); border-top-color: var(--color-accent);
+  animation: auth-spin var(--dur-spin) linear infinite;
 }
 @keyframes auth-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .auth-spinner { animation: none; border-top-color: var(--color-border); } }
+/* Reduced motion: the token makes the duration 0; also stop the loop and show a calm dotted ring instead of a
+   frozen arc that could read as "stuck". */
+@media (prefers-reduced-motion: reduce) {
+  .auth-spinner { animation: none; border-style: dotted; border-top-color: var(--color-border-strong); }
+  .auth-spin { animation: none; }
+}
+
+/* Forced colours: keep every border visible and use system colours; focus stays an outline. */
+@media (forced-colors: active) {
+  .auth-input, .auth-google, .auth-toggle, .auth-link-btn { border: 1px solid ButtonText; }
+  .auth-input[aria-invalid="true"] { border: 2px solid Mark; }
+  .auth-status.is-error, .auth-status.is-ok { border: 1px solid CanvasText; border-left-width: 3px; }
+  .auth-spinner { border-color: CanvasText; border-top-color: Highlight; }
+  .auth-google-g { forced-color-adjust: none; }
+}

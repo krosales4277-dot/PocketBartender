@@ -1,6 +1,6 @@
 import { APP_ROUTES } from "../../src/shared/contracts/routes";
 import { describe, expect, it } from "vitest";
-import { TABS, isAppLink, matchRoute, normalisePath } from "../../src/lib/routes";
+import { TABS, drinkIdFrom, isAppLink, matchRoute, normalisePath, tabsHidden } from "../../src/lib/routes";
 
 describe("routes", () => {
   it("matches every tab by its path", () => {
@@ -22,8 +22,20 @@ describe("routes", () => {
     expect(isAppLink(new URL("https://other.test/bar"), origin)).toBe(false);
     expect(isAppLink(new URL("/manifest.webmanifest", origin), origin)).toBe(false);
   });
-  it("has a Home, Snap, My bar and Settings tab with labels", () => {
-    expect(TABS.map((t) => t.tabLabel)).toEqual(["Home", "Snap", "My bar", "Settings"]);
+  it("has five tabs in order: Home, Snap, My bar, Favourites, Settings", () => {
+    expect(TABS.map((t) => t.tabLabel)).toEqual(["Home", "Snap", "My bar", "Favourites", "Settings"]);
+  });
+  it("hides the tab bar on console chat and proposal pages and /auth/*, not on the /console list", () => {
+    expect(tabsHidden(matchRoute("/console/agents/x"))).toBe(true);
+    expect(tabsHidden(matchRoute("/console/proposals/p-1"))).toBe(true);
+    expect(tabsHidden(matchRoute("/auth/callback"))).toBe(true);
+    for (const p of ["/console", "/", "/snap", "/bar", "/favourites", "/settings", "/drink/1", "/results"]) expect(tabsHidden(matchRoute(p)), p).toBe(false);
+    expect(matchRoute("/console").title).toBe("Agents");
+    expect(matchRoute("/agents").id).toBe("not-found");
+  });
+  it("reads the drink id from /drink/:id", () => {
+    expect(drinkIdFrom("/drink/11007")).toBe("11007");
+    expect(drinkIdFrom("/bar")).toBeNull();
   });
   it("matches every APP_ROUTES example from the shared contract", () => {
     for (const r of APP_ROUTES) expect(matchRoute(r.example).id, r.example).not.toBe("not-found");

@@ -10,7 +10,7 @@ import { alcoholLabel, alcoholNote, analyze, hasScore, type Match } from "../lib
 import { reasons } from "../lib/reasons";
 import { toDrinkRecord, type Recipe } from "../shared/contracts/drinks";
 import { ARTICLES } from "../content/articles";
-import { alcoholBadge, button, externalLink, favouriteButton, linkButton, photo, rateLimitedCard, scoreBadge, skeletonCards, statusCard } from "./components";
+import { compact, alcoholBadge, button, externalLink, favouriteButton, linkButton, photo, rateLimitedCard, scoreBadge, skeletonCards, statusCard } from "./components";
 import { rankRecipes, staplesFor } from "./ranking";
 import { COPY, reasonText } from "./copy";
 import type { View } from "./types";
@@ -65,7 +65,7 @@ export const drinkView: View = (ctx) => {
       return h("li", {}, h("span", { class: "ing-text" }, ing.measure ? `${ing.measure} ` : "", ing.name), mark, optional);
     }));
 
-    root.replaceChildren(
+    root.replaceChildren(...compact(
       h("div", { class: "drink-hero" }, photo(recipe, "detail-photo", "medium"), heart),
       h("h1", { tabindex: "-1", class: "drink-name" }, recipe.name),
       h("div", { class: "labels" }, alcoholBadge(recipe.alcoholic),
@@ -80,14 +80,13 @@ export const drinkView: View = (ctx) => {
         h("ol", { class: "steps" }, ...instructionSteps(recipe.instructions).map((s) => h("li", {}, s)))),
       allergens.length ? h("p", { class: "note-line" }, svgIcon("alert", "s"), COPY.allergen) : null,
       h("p", { class: "note-line" }, svgIcon("info", "s"), alcoholNote(recipe.alcoholic)),
-      kind === "alcoholic" ? h("p", { class: "note-line" }, COPY.responsible) : null,
       alt ? h("p", {}, h("a", { href: `/drink/${encodeURIComponent(alt.id)}` }, COPY.nonAlcAlt)) : null,
       h("section", { class: "section", "aria-labelledby": "learn-title" }, h("h2", { id: "learn-title" }, COPY.learn),
         h("ul", { class: "link-list" }, ...ARTICLES.map((a) => h("li", {}, externalLink(a.title, a.url, COPY.opensPublisher)))),
         navigator.onLine ? null : h("p", { class: "muted small" }, COPY.needsInternet)),
       h("p", { class: "attribution" }, "Recipe data and imagery: ", (() => { const a = externalLink("TheCocktailDB", "https://www.thecocktaildb.com/", COPY.opensBrowser, "none", false); a.setAttribute("aria-describedby", "attr-hint"); return a; })()),
       h("span", { id: "attr-hint", class: "visually-hidden" }, COPY.opensBrowser),
-    );
+    ));
     root.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
     // Learn which non-alcoholic picks exist (for the alternative link) without blocking the page.
     if (kind === "alcoholic" && !alt && navigator.onLine) void getPicks().then(() => { if (ctx.alive() && !root.querySelector("a[href^='/drink/']:not(.ext-link)") ) void render(recipe); }).catch(() => undefined);

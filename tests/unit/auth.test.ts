@@ -6,11 +6,13 @@ import { createHmac, generateKeyPairSync, randomUUID, sign, verify, type KeyObje
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  AuthError, authErrorResponse, bearerToken, checkConsoleRequest, lastSignInAt, readAuthEnv, requireRecentSuperAdmin,
-  requireSuperAdmin, requireUser, resetJwksCache, verifyAccessToken, type AuthDeps, type AuthEnv, type Claims,
+  AUTH_ERROR_CODES, AuthError, authErrorResponse, bearerToken, checkConsoleRequest, lastSignInAt, readAuthEnv, readRole,
+  requireConsoleWrite, requireRecentSuperAdmin, requireSuperAdmin, requireUser, resetJwksCache, verifyAccessToken,
+  type AuthDeps, type AuthEnv, type Claims,
 } from "../../netlify/functions/_shared/auth";
-import { isPublishableKey, readBrowserConfig } from "../../src/lib/supabase";
-import { COPY, MIN_PASSWORD_LENGTH, messageForError, validateEmail, validateNewPassword } from "../../src/auth/messages";
+import { AUTH_ERROR_CODES as CONTRACT_AUTH_CODES, ERROR_STATUS } from "../../src/shared/contracts/errors";
+import { apiFetch, apiPathname, isPublicApiPath, isPublishableKey, readBrowserConfig } from "../../src/lib/supabase";
+import { BUSY, COPY, MIN_PASSWORD_LENGTH, messageForError, validateEmail, validateNewPassword } from "../../src/auth/messages";
 import { authPageFor, parseAuthLink, rememberNext, safeNextPath, takeNext } from "../../src/auth/links";
 
 const SUPABASE_URL = "https://abcdefghijklmnopqrst.supabase.co"; // placeholder ref, never a real project
@@ -112,7 +114,7 @@ const asUser = (role: "user" | "super_admin", over: Partial<Claims> = {}) => {
 beforeEach(() => {
   resetJwksCache();
   sb = mockSupabase();
-  opts = { env: { ...ENV }, deps: { fetch: sb.fetch, nowS: sb.now } };
+  opts = { env: { ...ENV }, deps: { fetch: sb.fetch, nowS: sb.now, timeoutMs: 5000 } };
 });
 afterEach(() => resetJwksCache());
 
@@ -330,16 +332,24 @@ describe("Approve: recent sign-in (requireRecentSuperAdmin)", () => {
     expect(await outcome(requireRecentSuperAdmin(approve(t.token), opts))).toBe("403 forbidden");
   });
 
-  it("request checks run before any Supabase call", async () => {
+  it("request checks run before any Supabase call (403 csrf_failed; wrong method 405)", async () => {
     const t = owner([{ method: "password", timestamp: sb.now() }]);
     const forged = [
       approve(t, { "sec-fetch-site": "cross-site" }),
       approve(t, { "sec-fetch-site": "same-site" }),
       approve(t, { origin: "https://evil.example" }),
       approve(t, { "x-pb-console": "" }),
-      req("/api/console/proposals/p_1/approve", t, { origin: SITE, "x-pb-console": "1" }), // GET
+      req("/api/console/proposals/p_1/approve", t, { origin: SITE, "sec-fetch-site": "same-origin" }, { method: "POST" }), // no x-pb-console
     ];
-    for (const r of forged) expect(await outcome(requireRecentSuperAdmin(r, opts))).toBe("403 forbidden");
+    for (const r of forged) {
+      expect(await outcome(requireRecentSuperAdmin(r, opts))).toBe("403 csrf_failed");
+      expect(await outcome(requireConsoleWrite(r, opts))).toBe("403 csrf_failed");
+    }
+    const get = req("/api/console/proposals/p_1/approve", t, { origin: SITE, "x-pb-console": "1" });
+    expect(await outcome(requireRecentSuperAdmin(get, opts))).toBe("405 method_not_allowed");
+    const res = authErrorResponse(new AuthError("method_not_allowed"));
+    expect(res.status).toBe(405);
+    expect(res.headers.get("allow")).toBe("POST");
     expect(sb.calls.rest).toHaveLength(0);
     expect(sb.calls.jwks).toBe(0);
     expect(() => checkConsoleRequest(approve(t))).not.toThrow(); // origin defaults to the request's own origin
@@ -433,5 +443,161 @@ describe("auth landing links (src/auth/links.ts)", () => {
     rememberNext(storage, "/snap");
     expect(takeNext(storage)).toBe("/snap");
     expect(takeNext(storage)).toBe("/"); // used once
+  });
+});
+
+describe("Round B gaps (Vera, Pip): verifyAccessToken directly", () => {
+  const env = () => readAuthEnv(ENV) as AuthEnv;
+  const flip = (seg: string, at = 5) => {
+    const b = Buffer.from(seg, "base64url");
+    b[at % b.length] = (b[at % b.length] ?? 0) ^ 0x01;
+    return b.toString("base64url");
+  };
+
+  it("rejects a flipped signature byte (ES256) and a bad RS256 signature", async () => {
+    const es = sb.mint();
+    const [h, p, s] = es.token.split(".");
+    expect(await outcome(verifyAccessToken(`${h}.${p}.${flip(s!)}`, env(), opts.deps))).toBe("401 invalid_token");
+    const rsKey = sb.keys().find((k) => k.alg === "RS256")!;
+    const rs = sb.mint({}, { key: rsKey });
+    const [rh, rp, rsig] = rs.token.split(".");
+    expect(await outcome(verifyAccessToken(rs.token, env(), opts.deps))).toBe("ok");
+    expect(await outcome(verifyAccessToken(`${rh}.${rp}.${flip(rsig!, 100)}`, env(), opts.deps))).toBe("401 invalid_token");
+    // An RS256 header pointing at the RSA key but signed by another RSA key.
+    const other = newKey("RS256");
+    const data = `${rh}.${rp}`;
+    expect(await outcome(verifyAccessToken(`${data}.${sigOf(other, data)}`, env(), opts.deps))).toBe("401 invalid_token");
+  });
+
+  it("rejects a tampered payload (role elevated in app_metadata, sub kept)", async () => {
+    const t = sb.mint();
+    const [h, , s] = t.token.split(".");
+    const tampered = `${h}.${b64({ ...t.claims, app_metadata: { role: "super_admin" }, exp: sb.now() + 99999 })}.${s}`;
+    expect(await outcome(verifyAccessToken(tampered, env(), opts.deps))).toBe("401 invalid_token");
+  });
+
+  it("nbf: now+31 rejected, now+29 accepted, non-number rejected; exp missing or not a number → invalid_token", async () => {
+    expect(await outcome(verifyAccessToken(sb.mint({ nbf: sb.now() + 31 }).token, env(), opts.deps))).toBe("401 invalid_token");
+    expect(await outcome(verifyAccessToken(sb.mint({ nbf: sb.now() + 29 }).token, env(), opts.deps))).toBe("ok");
+    expect(await outcome(verifyAccessToken(sb.mint({ nbf: "soon" } as unknown as Partial<Claims>).token, env(), opts.deps))).toBe("401 invalid_token");
+    expect(await outcome(verifyAccessToken(sb.mint({ exp: undefined }).token, env(), opts.deps))).toBe("401 invalid_token");
+    expect(await outcome(verifyAccessToken(sb.mint({ exp: "never" } as unknown as Partial<Claims>).token, env(), opts.deps))).toBe("401 invalid_token");
+  });
+});
+
+describe("Round B gaps (Vera, Pip): readRole edge cases", () => {
+  const sub = "11111111-1111-4111-8111-111111111111";
+  const env = () => readAuthEnv(ENV) as AuthEnv;
+  const withRest = (respond: (signal: AbortSignal | undefined) => Promise<Response>): AuthDeps => ({
+    ...opts.deps, timeoutMs: 50,
+    fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => respond(init?.signal ?? undefined)) as typeof fetch,
+  });
+  const role = (d: AuthDeps) => outcome(readRole("a.b.c", sub, env(), d));
+  const json = (body: string, status = 200) => Promise.resolve(new Response(body, { status, headers: { "content-type": "application/json" } }));
+
+  it("more than one row → 403 no_profile; zero rows → 403 no_profile", async () => {
+    expect(await role(withRest(() => json(JSON.stringify([{ role: "super_admin" }, { role: "super_admin" }]))))).toBe("403 no_profile");
+    expect(await role(withRest(() => json("[]")))).toBe("403 no_profile");
+  });
+
+  it("PostgREST 401 → 401 invalid_token; 5xx → 503", async () => {
+    expect(await role(withRest(() => json('{"code":"PGRST301"}', 401)))).toBe("401 invalid_token");
+    expect(await role(withRest(() => json("{}", 502)))).toBe("503 auth_unavailable");
+  });
+
+  it("non-JSON or non-array bodies → 503 auth_unavailable (fail closed, never 'allow')", async () => {
+    expect(await role(withRest(() => json("<html>proxy error</html>")))).toBe("503 auth_unavailable");
+    expect(await role(withRest(() => json('{"role":"super_admin"}')))).toBe("503 auth_unavailable");
+    expect(await role(withRest(() => json("null")))).toBe("503 auth_unavailable");
+  });
+
+  it("a hung request times out → 503 auth_unavailable", async () => {
+    const hang = (signal: AbortSignal | undefined) => new Promise<Response>((_, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason as Error));
+    });
+    expect(await role(withRest(hang))).toBe("503 auth_unavailable");
+  });
+
+  it("role values other than user/super_admin → 403 forbidden", async () => {
+    expect(await role(withRest(() => json('[{"role":"admin"}]')))).toBe("403 forbidden");
+    expect(await role(withRest(() => json("[{}]")))).toBe("403 forbidden");
+  });
+});
+
+describe("Round B: contract parity and console write guard", () => {
+  it("re-exports the contract's AUTH_ERROR_CODES and uses ERROR_STATUS for every code", () => {
+    expect(AUTH_ERROR_CODES).toBe(CONTRACT_AUTH_CODES);
+    for (const c of AUTH_ERROR_CODES) expect(new AuthError(c).status).toBe(ERROR_STATUS[c]);
+    expect(new AuthError("csrf_failed").status).toBe(403);
+  });
+
+  it("requireConsoleWrite: request checks + super_admin, no recency needed", async () => {
+    const write = (token: string) => req("/api/console/chat", token, { origin: SITE, "sec-fetch-site": "same-origin", "x-pb-console": "1" }, { method: "POST" });
+    const old = asUser("super_admin", { amr: [{ method: "password", timestamp: sb.now() - 7200 }] });
+    expect(await outcome(requireConsoleWrite(write(old.token), opts))).toBe("ok");
+    expect(await outcome(requireRecentSuperAdmin(write(old.token), opts))).toBe("401 reauth_required");
+    expect(await outcome(requireConsoleWrite(write(asUser("user").token), opts))).toBe("403 forbidden");
+    expect(await outcome(requireConsoleWrite(write("x.y.z"), { env: {}, deps: opts.deps }))).toBe("503 auth_not_configured");
+  });
+
+  it("csrf_failed responses use the contract shape and no-store", async () => {
+    const res = authErrorResponse(new AuthError("csrf_failed"));
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect((await res.json() as { error: { code: string } }).error.code).toBe("csrf_failed");
+  });
+});
+
+describe("Round B: browser config and apiFetch (src/lib/supabase.ts)", () => {
+  it("accepts a legacy anon JWT as the public key; refuses a legacy service JWT", () => {
+    const anon = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ iss: "supabase", ref: "abcdefghijklmnopqrst", role: "anon" })}.sig`;
+    const svc = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ iss: "supabase", role: "service" + "_role" })}.sig`;
+    expect(readBrowserConfig({ VITE_SUPABASE_URL: SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY: anon })).toEqual({ url: SUPABASE_URL, publishableKey: anon });
+    expect(readBrowserConfig({ VITE_SUPABASE_URL: SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY: svc })).toBeNull();
+    expect(isPublishableKey("not.a.jwt")).toBe(false);
+  });
+
+  it("never attaches the token to public /api/drinks/*; attaches it to signed-in routes", async () => {
+    const sent: { path: string; auth: string | null }[] = [];
+    const deps = {
+      getToken: () => Promise.resolve("header.payload.signature"),
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        sent.push({ path: String(input), auth: new Headers(init?.headers).get("authorization") });
+        return new Response("{}");
+      }) as typeof fetch,
+    };
+    await apiFetch("/api/drinks/popular", {}, deps);
+    await apiFetch("/api/drinks?ids=1", { headers: { Authorization: "Bearer smuggled" } }, deps);
+    await apiFetch("/api/vision", { method: "POST" }, deps);
+    await apiFetch("/api/drinks/../vision", {}, deps); // normalises to /api/vision: needs the token
+    expect(sent.map((x) => x.auth)).toEqual([null, null, "Bearer header.payload.signature", "Bearer header.payload.signature"]);
+    for (const bad of ["https://evil.example/api/vision", "//evil.example/api/x", "/\\evil.example/api/x", "/apix", "api/vision"]) {
+      await expect(apiFetch(bad, {}, deps)).rejects.toThrow(/only calls \/api/);
+    }
+    expect(apiPathname("/api/x/../y")).toBe("/api/y");
+    expect(isPublicApiPath("/api/drinks")).toBe(true);
+    expect(isPublicApiPath("/api/drinksx")).toBe(false);
+  });
+});
+
+describe("Round B: links and copy", () => {
+  it("safeNextPath refuses encoded and case variants that could turn into another site or an auth/api path", () => {
+    for (const bad of ["/%2F/evil.example", "/%2Fevil.example", "/%5Cevil.example", "/%5cevil.example", "/%09/evil.example",
+      "/%0a/evil.example", "/\t/evil.example", "/%E0%A4%A", "/%2fauth/callback".slice(3) /* "auth/callback": relative */, "/AUTH/callback",
+      "/%61uth/callback", "/Api/vision", "/" + "a".repeat(200)]) {
+      expect(safeNextPath(bad), bad).toBe("/");
+    }
+    expect(safeNextPath("/drinks/11007?from=home")).toBe("/drinks/11007?from=home");
+    expect(safeNextPath("/search?q=gin%20fizz")).toBe("/search?q=gin%20fizz");
+  });
+
+  it("honest copy: a link opened in another browser is not called expired; same-password copy is exact", () => {
+    for (const code of ["pkce_code_verifier_not_found", "bad_code_verifier"]) {
+      expect(messageForError({ code, status: 400 }, true)).toMatchObject({ text: COPY.confirmOtherBrowser, otherBrowser: true });
+    }
+    expect(messageForError({ code: "flow_state_not_found", status: 404 }, true).text).toBe(COPY.linkExpired);
+    expect(messageForError({ code: "same_password", status: 422 }, true).text).toBe("That's your current password. Choose a different one.");
+    expect(COPY.checkEmail("a@example.com")).toContain("this device");
+    expect(Object.values(BUSY)).toEqual(["Signing in…", "Creating account…", "Sending…", "Saving…", "Confirming…"]);
   });
 });

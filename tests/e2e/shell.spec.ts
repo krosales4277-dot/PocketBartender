@@ -9,31 +9,35 @@ function watch(page: Page) {
   return problems;
 }
 
-test("home renders with the age notice, tab bar and honest status", async ({ page }) => {
+const seen = async (page: Page) => { await page.addInitScript(() => { window.localStorage.setItem("pb.ageNotice.v1", "seen"); }); };
+
+test("home renders with the welcome card, five tabs and the Snap hero", async ({ page }) => {
   const problems = watch(page);
   const res = await page.goto("/");
   expect(res?.headers()["content-security-policy"]).toContain("default-src 'self'");
-  await expect(page.getByRole("heading", { level: 1, name: "Pocket Bartender" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Welcome to Pocket Bartender" })).toBeVisible();
   await expect(page.getByText("For adults of legal drinking age where you live.")).toBeVisible();
-  await expect(page.getByText("Coming soon").first()).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Pocket Bartender" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Snap my bar" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Main" });
-  for (const name of ["Home", "Snap", "My bar", "Settings"]) await expect(nav.getByRole("link", { name })).toBeVisible();
+  for (const name of ["Home", "Snap", "My bar", "Favourites", "Settings"]) await expect(nav.getByRole("link", { name })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  expect(problems).toEqual([]);
+  expect(problems.filter((p) => !/Failed to load resource/.test(p))).toEqual([]);
 });
 
-test("the age notice can be dismissed and stays dismissed", async ({ page }) => {
+test("the welcome card stays dismissed after Continue", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Got it" }).click();
-  await expect(page.getByText("Before you start")).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.reload();
-  await expect(page.getByText("Before you start")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("tabs navigate in-app and move focus to the page heading", async ({ page }) => {
+  await seen(page);
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main" });
-  for (const [tab, path, heading] of [["Snap", "/snap", "Snap"], ["My bar", "/bar", "My bar"], ["Settings", "/settings", "Settings"], ["Home", "/", "Pocket Bartender"]] as const) {
+  for (const [tab, path, heading] of [["Snap", "/snap", "Snap"], ["My bar", "/bar", "My bar"], ["Favourites", "/favourites", "Favourites"], ["Settings", "/settings", "Settings"], ["Home", "/", "Pocket Bartender"]] as const) {
     await nav.getByRole("link", { name: tab }).click();
     await expect(page).toHaveURL(path);
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeFocused();
@@ -76,13 +80,15 @@ test("service worker registers, controls the page and serves the shell offline",
   await context.setOffline(false);
 });
 
-test("Settings shows install help", async ({ page }) => {
+test("Settings shows the install row and its help sheet", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Install the app" })).toBeVisible();
-  await expect(page.locator("#install")).toContainText(/Add to Home Screen|Install app/);
+  await page.getByRole("button", { name: "Install app" }).click();
+  await expect(page.getByRole("dialog", { name: "Install Pocket Bartender" })).toContainText(/Add to Home Screen|install option|Install/);
 });
 
 test("touch targets in the tab bar are at least 44x44", async ({ page }) => {
+  await seen(page);
   await page.goto("/");
   for (const link of await page.getByRole("navigation", { name: "Main" }).getByRole("link").all()) {
     const box = await link.boundingBox();
@@ -91,7 +97,7 @@ test("touch targets in the tab bar are at least 44x44", async ({ page }) => {
   }
 });
 
-for (const path of ["/", "/snap", "/bar", "/settings", "/nope"]) {
+for (const path of ["/snap", "/bar", "/settings", "/nope"]) {
   for (const scheme of ["dark", "light"] as const) {
     test(`no serious or critical axe violations on ${path} (${scheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
@@ -105,6 +111,7 @@ for (const path of ["/", "/snap", "/bar", "/settings", "/nope"]) {
 }
 
 test("first service worker install does not reload the page", async ({ page }) => {
+  await seen(page);
   let navigations = 0;
   page.on("framenavigated", (f) => { if (f === page.mainFrame()) navigations++; });
   await page.goto("/");

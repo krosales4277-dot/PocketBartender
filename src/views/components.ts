@@ -36,6 +36,9 @@ export function externalLink(text: string, url: string, hint: string = COPY.open
   return a;
 }
 
+/** Drop null/false children so a list can be passed to replaceChildren(). */
+export const compact = (...x: (Node | null | undefined | false)[]): Node[] => x.filter((n): n is Node => !!n);
+
 export const skeleton = (cls = ""): HTMLElement => h("div", { class: `skeleton ${cls}`.trim(), "aria-hidden": "true" });
 
 export function skeletonCards(n = 3): HTMLElement {

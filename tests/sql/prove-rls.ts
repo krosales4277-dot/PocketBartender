@@ -67,6 +67,12 @@ const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 const psql = (sql: string) => run(BIN.psql, ["-h", dir, "-p", port, "-d", "postgres", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-c", sql]);
 const ok = (sql: string) => { const r = psql(sql); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+/** Command tag of the last statement ("UPDATE 1"), i.e. what the dashboard SQL editor reports. */
+const tag = (sql: string) => {
+  const r = run(BIN.psql, ["-h", dir, "-p", port, "-d", "postgres", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-c", sql]);
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim().split("\n").pop() ?? "";
+};
 const fails = (sql: string, msg: RegExp) => { const r = psql(sql); assert.notEqual(r.status, 0, `should fail: ${sql}`); assert.match(r.stderr, msg); };
 /** Run SQL the way Supabase's API does: switch to an API role with the caller's JWT claims. */
 const as = (role: "authenticated" | "anon", sub: string | null, sql: string) =>
@@ -135,11 +141,18 @@ try {
   const grant = runbookSql("grant-super-admin");
   const revoke = runbookSql("remove-super-admin");
   assert.match(grant, /OWNER_EMAIL_PLACEHOLDER/, "runbook uses a placeholder, never a real address"); check();
-  ok(grant.replaceAll("OWNER_EMAIL_PLACEHOLDER", "a@example.com"));
+  assert.match(grant, /email_confirmed_at is not null/, "grant requires a confirmed email (D8 follow-up)"); check();
+  // Unconfirmed email: nothing changes, and the editor says UPDATE 0 (the runbook tells the lead to expect UPDATE 1).
+  assert.equal(tag(grant.replaceAll("OWNER_EMAIL_PLACEHOLDER", "a@example.com")), "UPDATE 0", "unconfirmed email can't be granted"); check();
+  assert.equal(ok(as("authenticated", A, "select role from public.profiles")), "user"); check();
+  // Unknown email: UPDATE 0 too (no error, so the lead must read the count).
+  assert.equal(tag(grant.replaceAll("OWNER_EMAIL_PLACEHOLDER", "nobody@example.com")), "UPDATE 0"); check();
+  ok(`update auth.users set email_confirmed_at = now() where id = '${A}'`);
+  assert.equal(tag(grant.replaceAll("OWNER_EMAIL_PLACEHOLDER", "a@example.com")), "UPDATE 1", "confirmed owner: exactly one row"); check();
   assert.equal(ok(as("authenticated", A, "select role from public.profiles")), "super_admin"); check();
   assert.equal(ok(as("authenticated", B, "select role from public.profiles")), "user", "only that account changed"); check();
   fails(`update public.profiles set role = 'admin' where id = '${A}'`, /profiles_role_check/); check();
-  ok(revoke.replaceAll("OWNER_EMAIL_PLACEHOLDER", "a@example.com"));
+  assert.equal(tag(revoke.replaceAll("OWNER_EMAIL_PLACEHOLDER", "a@example.com")), "UPDATE 1", "removal reports one row"); check();
   assert.equal(ok(as("authenticated", A, "select role from public.profiles")), "user", "removal works"); check();
 
   // Deleting the auth user removes the profile.
@@ -148,7 +161,8 @@ try {
 
   const version = ok("show server_version").split(" ")[0];
   console.log(`PASS tests/sql/prove-rls.ts: PostgreSQL ${version}, ${checks} checks; RLS own-row reads, select-only grants, ` +
-    "trigger→'user' (metadata ignored), no API writes, role guard, owner-only super_admin via the runbook SQL, cascade delete");
+    "trigger→'user' (metadata ignored), no API writes, role guard, owner-only super_admin via the runbook SQL " +
+    "(confirmed email only, UPDATE 1), cascade delete");
 } finally {
   if (started) run(BIN.pg_ctl, ["-D", data, "-m", "immediate", "stop"]);
   rmSync(dir, { recursive: true, force: true });
