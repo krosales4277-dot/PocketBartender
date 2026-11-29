@@ -36,6 +36,11 @@
   /* Scrim behind sheets and dialogs */
   --scrim: rgb(0 0 0 / 0.45);
 
+  /* "Continue with Google" button: Google's own button colours (brand exception, the only place raw brand colours are allowed).
+     Dark and light variants follow Google's branding guidelines; UNVERIFIED from here (developers.google.com was not reachable),
+     Juno re-checks against the published guidelines before release. */
+  --google-bg: #131314; --google-fg: #e3e3e3; --google-border: #8e918f;
+
   /* Atmosphere: sunset glow top, aqua glow bottom, behind content only (never behind text without a surface) */
   --bg-atmosphere:
     radial-gradient(60rem 28rem at 85% -8%, rgb(255 143 112 / 0.22), transparent 70%),
@@ -75,6 +80,8 @@
   --scroll-pad-top: calc(var(--header-height) + var(--space-4));
   --scroll-pad-bottom: calc(var(--tabbar-height) + var(--space-7));
   --toast-clearance: 4.5rem;
+  --banner-clearance: 2.5rem;       /* offline banner under the header, added to --scroll-pad-top while shown */
+  --actionbar-height: 5rem;         /* Approve / Reject bar on proposal screens (tab bar is hidden there) */
 
   /* Type: HIG iOS text styles as rem so text scales with the user's setting. System fonts only, no downloads.
      Display (drink names, large titles): a ui-serif / Didone-leaning stack for the Deco feel; falls back to sans. */
@@ -120,6 +127,7 @@
     --color-border: rgb(13 26 46 / 0.14);
     --color-border-strong: #68748a;
     --color-focus: #a8341a;
+    --google-bg: #ffffff; --google-fg: #1f1f1f; --google-border: #747775;
 
     --color-diff-add-bg: rgb(26 140 80 / 0.12);
     --color-diff-del-bg: rgb(190 30 60 / 0.10);
@@ -162,6 +170,7 @@
   --color-border: rgb(13 26 46 / 0.14);
   --color-border-strong: #68748a;
   --color-focus: #a8341a;
+  --google-bg: #ffffff; --google-fg: #1f1f1f; --google-border: #747775;
   --color-diff-add-bg: rgb(26 140 80 / 0.12);
   --color-diff-del-bg: rgb(190 30 60 / 0.10);
   --color-diff-add: #1a6b3a;
@@ -198,6 +207,7 @@
   --color-border: rgb(255 255 255 / 0.14);
   --color-border-strong: #6b7a94;
   --color-focus: #ffb6a0;
+  --google-bg: #131314; --google-fg: #e3e3e3; --google-border: #8e918f;
   --color-diff-add-bg: rgb(63 217 160 / 0.16);
   --color-diff-del-bg: rgb(255 120 140 / 0.16);
   --color-diff-add: #86e0a6;
@@ -261,6 +271,7 @@
     --color-border: CanvasText; --color-border-strong: CanvasText; --color-focus: Highlight;
     --color-diff-add-bg: Canvas; --color-diff-del-bg: Canvas; --color-diff-add: CanvasText; --color-diff-del: CanvasText;
     --scrim: rgb(0 0 0 / 0.6);
+    --google-bg: ButtonFace; --google-fg: ButtonText; --google-border: ButtonText;
     --glass-regular-bg: Canvas; --glass-regular-filter: none;
     --glass-thick-bg: Canvas;   --glass-thick-filter: none;
     --glass-clear-bg: Canvas;   --glass-clear-filter: none; --glass-dim: transparent;

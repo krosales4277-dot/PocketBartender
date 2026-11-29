@@ -135,6 +135,20 @@ for (const [name, t] of themes) {
       }
     });
 
+    it("Continue with Google button: label on its fill >= 4.5:1, outline >= 3:1 on thick glass (sheet) over white and black", () => {
+      expect(ratio(c("--google-fg"), c("--google-bg"))).toBeGreaterThanOrEqual(4.5);
+      for (const under of [WHITE, BLACK]) {
+        const sheet = over(c("--glass-thick-bg"), under);
+        expect(ratio(c("--google-border"), sheet), "outline on sheet").toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    it("text on the solid sheet / welcome card stays the same pairs as surface; --color-text on regular glass toast with action (underlined) >= 4.5:1 over white and black", () => {
+      for (const under of [WHITE, BLACK]) {
+        expect(ratio(c("--color-text"), over(c("--glass-regular-bg"), under))).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
     it("segmented control, toggle and checkbox: selected fill vs its track, thumb vs track, label on selected fill", () => {
       expect(ratio(c("--color-accent"), c("--color-surface-raised")), "selected segment vs track").toBeGreaterThanOrEqual(3);
       expect(ratio(c("--color-on-accent"), c("--color-accent")), "label/check on selected").toBeGreaterThanOrEqual(4.5);

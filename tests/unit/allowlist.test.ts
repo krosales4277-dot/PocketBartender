@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_FILE_BYTES,
+  MAX_SUMMARY_LENGTH,
   checkPath,
   checkProposal,
   contentFlags,
@@ -16,13 +17,18 @@ import { WRITE_MUST_ALLOW, WRITE_MUST_DENY } from "../../src/shared/contracts/al
 // Built at runtime so this file never contains a full secret-shaped string itself.
 const fake = (prefix: string) => `${prefix}${"A1b2C3d4E5f6G7h8".repeat(2)}`;
 
+// Wave 2 fix round: docs/adr/** became human-only after the shared vectors were written. Until
+// software-architect moves these vectors to WRITE_MUST_DENY, they are asserted DENIED here (not dropped).
+const NOW_DENIED_BY_WAVE2_FIX = new Set(["docs/adr/0003-example.md"]);
+
 describe("software-architect's shared vectors (src/shared/contracts/allowlist-vectors.ts)", () => {
   it.each(WRITE_MUST_DENY.map((p) => [JSON.stringify(p), p]))("denies %s", (_label, p) => {
     expect(checkPath(p)).not.toBeNull();
     expect(checkProposal({ files: [{ path: p, action: "update", content: "x" }] }).ok).toBe(false);
   });
-  it.each(WRITE_MUST_ALLOW)("allows %s", (p) => {
-    expect(checkPath(p)).toBeNull();
+  it.each(WRITE_MUST_ALLOW)("allows %s (or denies it if the Wave 2 fix made it human-only)", (p) => {
+    if (NOW_DENIED_BY_WAVE2_FIX.has(p)) expect(checkPath(p)).toBe("denied path");
+    else expect(checkPath(p)).toBeNull();
   });
 });
 
@@ -35,8 +41,16 @@ describe("checkPath: allowed paths", () => {
     "public/manifest.webmanifest",
     "tests/unit/match.test.ts",
     "tests/fixtures/cocktaildb/margarita.json",
-    "docs/adr/0002-x.md",
+    "tests/unit/reasons.test.ts",
+    "tests/unit/classic-picks.test.ts",
+    "tests/unit/matcher-helpers.test.ts", // "match" is not a human-only prefix
+    "tests/e2e/home.spec.ts",
     "docs/qa/phase-2.md",
+    "docs/notes/ui.md",
+    "docs/design/tokens.md",
+    "docs/README.md",
+    "src/lib/routes.ts", // the code is agent-editable; only its test is human-only
+    "src/lib/supabase-docs-link.ts", // only src/lib/supabase.ts itself is denied
     "index.html",
     "src/lib/shared-helpers.ts", // "shared" as a word elsewhere is fine
     "src/pages/drinks/list.ts", // only src/pages/console/** is denied
@@ -158,6 +172,47 @@ describe("checkPath: human-only paths (CLAUDE.md, D8 #10)", () => {
     "tests/unit/secrets.test.ts",
     "tests/functions/auth.test.ts",
     "tests/sql/profiles.test.ts",
+    // Wave 2 fix round (Juno, Theo, Pip, Vera)
+    "docs/runbooks/supabase-setup.md",
+    "docs/runbooks/rollback.md",
+    "docs/06-auth-and-roles.md",
+    "docs/adr/0001-supabase-auth-and-roles.md",
+    "docs/adr/0002-x.md",
+    "docs/security/anything.md",
+    "supabase/migrations/0001_profiles.sql",
+    "supabase/config.toml",
+    "knowledge/security-expert/examples/03-path-allowlist-and-content-flags.ts",
+    "knowledge/verify.sh",
+    "scripts/build-sw.mjs",
+    "scripts/check-secrets.mjs",
+    "public/js/app.js",
+    "public/x.cjs",
+    // tests of human-only code
+    "tests/unit/auth.test.ts",
+    "tests/unit/auth-guard.test.ts",
+    "tests/unit/github.test.ts",
+    "tests/unit/claude.test.ts",
+    "tests/unit/agents.test.ts",
+    "tests/unit/models.test.ts",
+    "tests/unit/budget.test.ts",
+    "tests/unit/budget-reserve.test.ts",
+    "tests/unit/contracts.test.ts",
+    "tests/unit/routes.test.ts",
+    "tests/unit/cocktaildb.test.ts",
+    "tests/unit/allowlist.test.ts",
+    "tests/unit/allowlist-extra.test.ts",
+    "tests/unit/site-config.test.ts",
+    "tests/unit/secrets.test.ts",
+    "tests/unit/csp.test.ts",
+    "tests/unit/sw-routing.test.ts",
+    "tests/unit/build-checks.test.ts",
+    "tests/unit/auth.test.mts",
+    "tests/unit/github.spec.ts",
+    // build-guard tests found by sweeping the repo (they test scripts/**)
+    "tests/unit/tree-clean.test.ts",
+    "tests/unit/model-ids.test.ts",
+    "tests/unit/check-secrets.test.ts",
+    "tests/guards/anything.test.ts",
   ])("denies %s", (p) => {
     expect(checkPath(p)).toBe("denied path");
     expect(denyReason(p)).toEqual(expect.any(String));
@@ -180,6 +235,12 @@ describe("checkPath: human-only paths (CLAUDE.md, D8 #10)", () => {
     "public/SW.js",
     "docs/Decisions.md",
     "src/Node_Modules/x.js",
+    "Docs/Runbooks/x.md",
+    "docs/ADR/0001-x.md",
+    "Supabase/migrations/x.sql",
+    "Knowledge/x.md",
+    "tests/unit/Auth.test.ts",
+    "tests/unit/BUDGET.test.ts",
   ])("denies case variant %s", (p) => {
     expect(checkPath(p)).toBe("denied path");
   });
@@ -192,8 +253,6 @@ describe("checkPath: human-only paths (CLAUDE.md, D8 #10)", () => {
     "Docs/x.md",
     "INDEX.html",
     "Index.html",
-    "scripts/build-sw.mjs",
-    "knowledge/security-expert/examples/03-path-allowlist-and-content-flags.ts",
     "README.md",
     "404.html",
     "dist/index.html",
@@ -207,7 +266,7 @@ describe("checkPath: human-only paths (CLAUDE.md, D8 #10)", () => {
 
 describe("contentFlags", () => {
   it("flags secret-looking strings in every kind of file", () => {
-    for (const path of [undefined, "src/a.ts", "docs/a.md", "tests/unit/a.test.ts"]) {
+    for (const path of [undefined, "src/a.ts", "docs/a.md", "tests/unit/a.test.ts", "tests/fixtures/x.json", "src/styles/a.css"]) {
       expect(contentFlags(`const k = "${fake("sk-ant-api03-")}";`, path)).toContain("Anthropic key");
       expect(contentFlags(`t=${fake("github_pat_")}`, path)).toContain("GitHub fine-grained token");
       expect(contentFlags(`t=${fake("ghp_")}`, path)).toContain("GitHub classic or app token");
@@ -226,6 +285,9 @@ describe("contentFlags", () => {
 
   it("flags service_role, SUPABASE_SECRET and env reads in code", () => {
     expect(contentFlags("const k = 'service_role';", "src/a.ts")).toEqual(["mentions the Supabase service role"]);
+    for (const v of ["serviceRole", "SERVICE-ROLE", "service-role", "SERVICEROLE", "x_service_role_key"]) {
+      expect(contentFlags(`const k = "${v}";`, "src/a.ts"), v).toEqual(["mentions the Supabase service role"]);
+    }
     expect(contentFlags("SUPABASE_SECRET_KEY", "src/a.ts")).toEqual(["mentions a Supabase secret key"]);
     expect(contentFlags("const t = process.env.GITHUB_TOKEN;", "src/a.ts")).toEqual(["reads environment variables"]);
     expect(contentFlags("const t = process .env['X'];", "tests/unit/a.test.ts")).toContain("reads environment variables");
@@ -259,7 +321,10 @@ describe("contentFlags", () => {
     expect(contentFlags("fetch('https://www.thecocktaildb.com.evil.example/')", "src/a.ts")).toEqual([
       "fetch to a new external origin",
     ]);
-    expect(contentFlags("fetch('https://www.thecocktaildb.com/api/json/v1/1/random.php')", "src/a.ts")).toEqual([]);
+    // No TheCocktailDB exemption any more: the browser must go through /api/drinks/*.
+    expect(contentFlags("fetch('https://www.thecocktaildb.com/api/json/v1/1/random.php')", "src/a.ts")).toEqual([
+      "fetch to a new external origin",
+    ]);
     expect(contentFlags("fetch('/api/drinks/search?q=gin')", "src/a.ts")).toEqual([]);
     expect(contentFlags("navigator.sendBeacon(u, d)", "src/a.ts")).toEqual(["opens a channel to another origin"]);
     expect(contentFlags("new WebSocket(u)", "src/a.ts")).toEqual(["opens a channel to another origin"]);
@@ -285,6 +350,14 @@ describe("contentFlags", () => {
 
   it("flags raw HTML sinks, service-worker registration and new API clients", () => {
     expect(contentFlags("el.innerHTML = recipe.strInstructions;", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
+    expect(contentFlags("el.outerHTML=s", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
+    expect(contentFlags("el.innerHTML += s", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
+    expect(contentFlags("el['innerHTML'] = s", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
+    expect(contentFlags("Object.assign(el, { innerHTML: s })", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
+    expect(contentFlags("el.setHTMLUnsafe(s)", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
+    // Reads and comparisons are not sinks.
+    expect(contentFlags("const h = el.innerHTML; if (el.innerHTML === '') go();", "src/a.ts")).toEqual([]);
+    expect(contentFlags("if (el.innerHTML == s) go();", "src/a.ts")).toEqual([]);
     expect(contentFlags("el.insertAdjacentHTML('beforeend', s)", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
     expect(contentFlags("document.write(s)", "src/a.ts")).toEqual(["raw HTML sink (XSS)"]);
     expect(contentFlags("navigator.serviceWorker.register('/evil-sw.js')", "src/a.ts")).toEqual([
@@ -323,8 +396,21 @@ describe("contentFlags", () => {
     const t = (body: string) => contentFlags(`${body}\nexpect(1).toBe(1);`, "tests/unit/a.test.ts");
     expect(t("import { writeFileSync } from 'node:fs'; writeFileSync('netlify/functions/x.mts', s);")).toEqual([
       "writes or deletes files during the build",
+      "test imports or reads human-only code (netlify/, scripts/, src/shared/, src/auth/, src/lib/supabase, sw/)",
     ]);
-    expect(t("await rm('dist', { recursive: true })")).toEqual(["writes or deletes files during the build"]);
+    expect(t("import { writeFileSync } from 'node:fs'; writeFileSync('dist/x.txt', s);")).toEqual([
+      "writes or deletes files during the build",
+    ]);
+    expect(t("import { rm } from 'node:fs/promises'; await rm('dist', { recursive: true })")).toEqual([
+      "writes or deletes files during the build",
+    ]);
+    expect(t("import * as f from 'fs'; f.unlinkSync('x')")).toEqual(["writes or deletes files during the build"]);
+    expect(t("await fs.rm('dist', { recursive: true })")).toEqual(["writes or deletes files during the build"]);
+    expect(t("await fs.promises.writeFile('x', s)")).toEqual(["writes or deletes files during the build"]);
+    expect(t("const fsp = await import('node:fs/promises'); await fsp.truncate('x')")).toEqual([
+      "writes or deletes files during the build",
+    ]);
+    expect(t("const f = process.getBuiltinModule('fs');")).toEqual(["loads modules or globals indirectly"]);
     expect(t("import { execSync } from 'node:child_process';")).toEqual(["runs other processes during the build"]);
     expect(t("const m = require('fs');")).toEqual(["loads modules or globals indirectly"]);
     expect(t("const g = globalThis['proc' + 'ess'];")).toEqual(["loads modules or globals indirectly"]);
@@ -336,6 +422,152 @@ describe("contentFlags", () => {
   it("flags a test file with no assertions", () => {
     expect(contentFlags("it('x', () => {});", "tests/unit/a.test.ts")).toEqual(["test file has no assertions"]);
     expect(contentFlags("{}", "tests/fixtures/x.json")).toEqual([]);
+  });
+
+  it("applies code and test rules only to code files; JSON, CSS and prose get secret flags only", () => {
+    const risky = "process.env.X; eval(x); el.innerHTML = s; it.skip('x'); rm('dist'); service_role";
+    for (const path of ["tests/fixtures/cocktaildb/lookup.json", "src/data/x.json", "src/styles/a.css", "public/manifest.webmanifest", "docs/a.md", "tests/fixtures/notes.txt"]) {
+      expect(contentFlags(risky, path), path).toEqual([]);
+      expect(contentFlags(`"k": "${fake("sk-ant-")}"`, path), path).toEqual(["Anthropic key"]);
+    }
+    for (const path of ["src/a.ts", "src/a.tsx", "src/a.mjs", "src/a.cjs", "src/a.mts", "src/a.jsx", "index.html", "public/icon.svg"]) {
+      expect(contentFlags("eval(x)", path), path).toEqual(["eval"]);
+    }
+    // TEST_FLAGS need a test code file.
+    expect(contentFlags("it.skip('x'); expect(1)", "tests/fixtures/x.json")).toEqual([]);
+    expect(contentFlags("it.skip('x'); expect(1)", "tests/unit/a.test.ts")).toEqual(["skips, focuses or inverts a test"]);
+  });
+
+  it("does not flag documentation placeholders for keys", () => {
+    for (const path of ["docs/a.md", "src/a.ts"]) {
+      expect(contentFlags("Never commit `sk-ant-...` or ghp_XXXXXXXX or github_pat_xxxx or sb_secret_XXXX.", path)).toEqual([]);
+    }
+    expect(contentFlags("ghp_XXXXXXXXa1", "docs/a.md")).toEqual(["GitHub classic or app token"]);
+  });
+
+  it("allows Vite's built-in import.meta.env flags but not configuration", () => {
+    expect(contentFlags("if (import.meta.env.DEV) console.log('dev');", "src/a.ts")).toEqual([]);
+    expect(contentFlags("const p = import.meta.env.PROD || import.meta.env.MODE === 'x';", "src/a.ts")).toEqual([]);
+    expect(contentFlags("const u = import.meta.env.VITE_SUPABASE_URL;", "src/a.ts")).toEqual([
+      "reads build-time environment variables",
+    ]);
+    expect(contentFlags("const e = import.meta.env;", "src/a.ts")).toEqual(["reads build-time environment variables"]);
+    expect(contentFlags("const e = import.meta.env['VITE_X'];", "src/a.ts")).toEqual(["reads build-time environment variables"]);
+  });
+
+  it("flags Supabase modules, clients and the session storage key (D8 browser auth client)", () => {
+    expect(contentFlags('import { AuthClient } from "@supabase/auth-js";', "src/views/a.ts")).toContain(
+      "imports a Supabase module (only src/lib/supabase.ts and src/auth/** may)",
+    );
+    expect(contentFlags("const m = await import('@supabase/supabase-js');", "src/views/a.ts")).toContain(
+      "imports a Supabase module (only src/lib/supabase.ts and src/auth/** may)",
+    );
+    expect(contentFlags('vi.mock("@supabase/auth-js"); expect(1)', "tests/unit/a.test.ts")).toContain(
+      "imports a Supabase module (only src/lib/supabase.ts and src/auth/** may)",
+    );
+    for (const c of ["new AuthClient({ url })", "new GoTrueClient({})", "new  SupabaseClient(u, k)"]) {
+      expect(contentFlags(c, "src/views/a.ts"), c).toEqual(["creates a Supabase client (only src/lib/supabase.ts may)"]);
+    }
+    const storage = "touches the Supabase session storage key (sb-<ref>-auth-token)";
+    expect(contentFlags("localStorage.getItem(`sb-${ref}-auth-token`)", "src/views/a.ts")).toEqual([storage]);
+    expect(contentFlags("localStorage.getItem('sb-abcdefghijklmnop-auth-token')", "src/views/a.ts")).toEqual([storage]);
+    expect(contentFlags("const k = 'sb-' + ref + '-auth-token';", "src/views/a.ts")).toEqual([storage]);
+    expect(contentFlags("Object.keys(localStorage).filter((k) => k.startsWith('sb-'))", "src/views/a.ts")).toEqual([storage]);
+    // Prose may explain it.
+    expect(contentFlags("The session is stored under `sb-<ref>-auth-token`.", "docs/a.md")).toEqual([]);
+  });
+
+  it("allows mocked fetches to reserved example hosts and localhost in tests only", () => {
+    const T = (c: string) => contentFlags(`${c}\nexpect(1).toBe(1);`, "tests/unit/a.test.ts");
+    for (const ok of [
+      'fetch("https://example.test/x")',
+      "fetch('https://example.com/')",
+      "fetch(`https://example.org`)",
+      "fetch('http://localhost:8888/api/drinks')",
+      "fetch('http://localhost/x')",
+    ]) {
+      expect(T(ok), ok).toEqual([]);
+      expect(contentFlags(ok, "src/a.ts"), ok).toEqual(["fetch to a new external origin"]);
+    }
+    for (const bad of [
+      "fetch('https://example.com.evil.net/x')",
+      "fetch('https://example.com:1@evil.net/x')",
+      "fetch('https://example.net/x')",
+      "fetch('http://example.com/x')", // only https for example hosts
+      "fetch('https://localhost/x')",
+      "fetch('http://localhost.evil.net/x')",
+      "fetch('//example.com/x')",
+      "fetch('https://www.thecocktaildb.com/api/json/v1/1/search.php?s=x')",
+    ]) {
+      expect(T(bad), bad).toEqual(["fetch to a new external origin"]);
+    }
+  });
+
+  it("flags tests that import, mock or read human-only code", () => {
+    const why = "test imports or reads human-only code (netlify/, scripts/, src/shared/, src/auth/, src/lib/supabase, sw/)";
+    const T = (c: string, path = "tests/unit/a.test.ts") => contentFlags(`${c}\nexpect(1).toBe(1);`, path);
+    for (const c of [
+      'import { authorize } from "../../netlify/functions/_shared/auth";',
+      'import { X } from "../../src/shared/contracts/vision";',
+      'import type { V } from "../../src/shared/contracts";',
+      'vi.mock("../../src/auth/index");',
+      'import { signIn } from "../../src/auth";',
+      'import { auth } from "../../src/lib/supabase";',
+      'import { auth } from "../../src/lib/supabase.ts";',
+      'import { addConnectSrc } from "../../scripts/write-csp.mjs";',
+      'const m = await vi.importActual("../../netlify/functions/vision.mts");',
+      "readFileSync(new URL('../../netlify/functions/vision.mts', import.meta.url), 'utf8')",
+      'import "../../sw/routing";',
+      'import { register } from "../../src/sw-register";',
+      'import { mount } from "../../src/pages/console/mount";',
+      'import x from "/src/auth/pages";', // Vite root-relative
+    ]) {
+      expect(T(c), c).toContain(why);
+    }
+    // Relative imports from a colocated test under src/ resolve against its folder.
+    expect(T('import { auth } from "./supabase";', "src/lib/x.test.ts")).toContain(why);
+    expect(T('import { s } from "../auth/sheet";', "src/lib/x.test.ts")).toContain(why);
+    expect(T('import { s } from "../shared/contracts";', "src/views/x.test.ts")).toContain(why);
+    // Agent-editable code is fine.
+    for (const c of [
+      'import { rankDrinks } from "../../src/lib/match";',
+      'import { el } from "../../src/lib/dom";',
+      'import { h } from "../../src/views/home";',
+      'import d from "../fixtures/cocktaildb/margarita.json";',
+      'import { supabaseNote } from "../../src/lib/supabase-note";',
+    ]) {
+      expect(T(c), c).toEqual([]);
+    }
+    expect(T('import { s } from "./sheet";', "src/views/x.test.ts")).toEqual([]);
+  });
+
+  // agent-console-engineer's probe of false positives (Wave 2 review).
+  it("passes Theo's false-positive probe", () => {
+    const pass: [string, string][] = [
+      ["src/views/home.ts", 'import { h } from "preact";\nexport function Home(){ const el=document.createElement("div"); el.textContent="hi"; return el; }'],
+      ["src/lib/match.ts", "export const score = (a:number)=>a*2;"],
+      ["tests/unit/match.test.ts", 'import { it, expect, vi } from "vitest";\nit("x",()=>{ globalThis.fetch = vi.fn(); expect(1).toBe(1); });'],
+      ["tests/unit/fetch-mock.test.ts", 'import { it, expect, vi } from "vitest";\nconst f = vi.fn(()=>fetch("https://example.test/x"));\nit("x",()=>{ expect(1).toBe(1); });'],
+      ["tests/unit/truncate.test.ts", 'import { it, expect } from "vitest";\nimport { truncate } from "../../src/lib/text";\nit("cuts",()=>{ expect(truncate("abcdef",3)).toBe("ab…"); });'],
+      ["tests/unit/dom.test.ts", 'import { it, expect } from "vitest";\nit("renders",()=>{ const d=document.createElement("div"); expect(d.innerHTML).toBe(""); });'],
+      ["tests/unit/rename.test.ts", 'import { it, expect } from "vitest";\nimport { rename } from "../../src/lib/bar";\nit("renames",()=>{ expect(rename({name:"a"},"b").name).toBe("b"); });'],
+      ["docs/notes/keys.md", "Never commit `sk-ant-...` or ghp_XXXXXXXX tokens. Use process.env in functions. service_role is banned."],
+      ["src/views/vite.ts", 'if (import.meta.env.DEV) console.log("dev");'],
+      ["tests/fixtures/cocktaildb/lookup.json", '{"drinks":[{"strInstructions":"Stir, then rm( ice"}]}'],
+      ["src/lib/api.ts", "export const get = (p:string) => fetch(`/api/${p}`);"],
+      ["src/views/clear.ts", "export const clear=(el:HTMLElement)=>{ el.replaceChildren(); };"],
+    ];
+    for (const [p, c] of pass) {
+      expect(checkPath(p), p).toBeNull();
+      expect(contentFlags(c, p), p).toEqual([]);
+    }
+    // Kept on purpose: env reads in tests and JWT-shaped examples in docs are refused.
+    expect(contentFlags('vi.stubEnv("X","1"); expect(process.env.X).toBe("1");', "tests/unit/env.test.ts")).toEqual([
+      "reads environment variables",
+    ]);
+    expect(contentFlags("Example: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig", "docs/notes/jwt.md")).toEqual([
+      "JWT (could be a token or a legacy service key)",
+    ]);
   });
 
   it("passes ordinary code", () => {
@@ -402,6 +634,10 @@ describe("checkProposal", () => {
       "sw/sw.ts",
       "src/pages/console/x.ts",
       "docs/decisions.md",
+      "docs/runbooks/x.md",
+      "docs/adr/0009-x.md",
+      "supabase/migrations/x.sql",
+      "tests/unit/auth.test.ts",
     ];
     for (const path of attacks) {
       const stored = { files: [file(path)] };
@@ -426,6 +662,17 @@ describe("checkProposal", () => {
     expect(codes({ files: [{ path: "src/a.ts", action: "update" }] })).toEqual(["bad_content"]);
     expect(codes({ files: [{ path: "src/a.ts", action: "create", content: 42 }] })).toEqual(["bad_content"]);
     expect(codes({ files: [{ path: "src/a.ts", action: "delete", content: "x" }] })).toEqual(["bad_content"]);
+    expect(codes({ files: [{ path: "src/a.ts", action: "delete", content: "" }] })).toEqual(["bad_content"]);
+    expect(codes({ files: [{ path: "src/a.ts", action: "update", content: null }] })).toEqual(["bad_content"]);
+  });
+
+  it("accepts a delete with content absent or null (stored records may serialise either)", () => {
+    expect(checkProposal({ files: [{ path: "src/a.ts", action: "delete" }] })).toEqual({ ok: true });
+    expect(
+      checkProposal({ summary: "x", files: [{ path: "src/a.ts", action: "delete", content: null, baseBlobSha: "a".repeat(40) }] }),
+    ).toEqual({ ok: true });
+    // A delete of a denied path is still refused.
+    expect(codes({ files: [{ path: "netlify/functions/vision.mts", action: "delete", content: null }] })).toEqual(["bad_path"]);
   });
 
   it("rejects binary and invalid UTF-8 text", () => {
@@ -443,6 +690,13 @@ describe("checkProposal", () => {
     for (const secret of [fake("sk-ant-"), fake("github_pat_"), fake("ghp_"), fake("sb_secret_"), "-----BEGIN PRIVATE KEY-----"]) {
       expect(codes({ files: [file("src/a.ts", `const k = "${secret}";`)] }), secret.slice(0, 10)).toEqual(["content_flag"]);
     }
+  });
+
+  it("limits the summary to 500 characters (the proposal contract)", () => {
+    expect(MAX_SUMMARY_LENGTH).toBe(500);
+    expect(checkProposal({ summary: "a".repeat(500), files: [file("src/a.ts")] })).toEqual({ ok: true });
+    expect(codes({ summary: "a".repeat(501), files: [file("src/a.ts")] })).toEqual(["bad_shape"]);
+    expect(codes({ summary: 42, files: [file("src/a.ts")] })).toEqual(["bad_shape"]);
   });
 
   it("rejects secrets in the summary", () => {

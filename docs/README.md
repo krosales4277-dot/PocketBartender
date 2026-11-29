@@ -16,9 +16,18 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 | 6 | [06-auth-and-roles.md](06-auth-and-roles.md) | Supabase sign-in (email, Google), the `profiles` table and RLS, the token + role check in every function, Approve re-sign-in, CSP, env vars, threat model (D7) |
 | 7 | [07-build-plan.md](07-build-plan.md) | The build, phase by phase, with owners and reviews |
 | — | [qa/phase-1.md](qa/phase-1.md) | What Phase 1 built (app shell, PWA, headers, CI), how to run the checks, TODO for Phase 2 |
-| — | [design/contrast.md](design/contrast.md) | Contrast results for the design tokens (tested on every build) |
+| — | [adr/0001-supabase-auth-and-roles.md](adr/0001-supabase-auth-and-roles.md) | ADR 0001: Supabase sign-in, `profiles.role`, the guard in every function |
+| — | [adr/0002-full-app.md](adr/0002-full-app.md) | ADR 0002: routes, endpoints, contracts (`src/shared/contracts/`), error codes, Blobs stores, budgets, build-time checks |
+| — | [security/threat-model-v1.md](security/threat-model-v1.md) | Threat model for v1: assets, attackers, controls, residual risks |
+| — | [runbooks/netlify-env.md](runbooks/netlify-env.md) | Netlify env vars: names, scopes, secret marking, rotation |
+| — | [runbooks/supabase-setup.md](runbooks/supabase-setup.md) | Setting up the Supabase project, Google sign-in, the `profiles` table and the owner's `super_admin` grant |
+| — | [design/app-flows.md](design/app-flows.md) | Screens, URLs, navigation and acceptance criteria for every flow |
+| — | [design/copy.md](design/copy.md) | All user-facing copy (strings by key) |
+| — | [design/visual-spec.md](design/visual-spec.md) | Liquid Glass visual spec: materials, type, colour, motion |
 | — | [design/auth-flows.md](design/auth-flows.md) | Sign-in screens, states and copy |
-| — | [adr/](adr/) | Architecture decision records (0001: Supabase auth and roles) |
+| — | [design/contrast.md](design/contrast.md) | Contrast results for the design tokens (tested on every build) |
+| — | [notes/scoring.md](notes/scoring.md) | The drink score: inputs, fixed 0–100 scale, bands, reasons |
+| — | [notes/classic-picks-ids.md](notes/classic-picks-ids.md) | IBA classic name → TheCocktailDB id table for "Classic picks" |
 | — | [decisions.md](decisions.md) | The lead's decisions (D1–D8) and what is still open |
 | — | [expert-roster.md](expert-roster.md) | The 13 agents, their 35 skills, and who shares each skill |
 | — | [agent-brains.md](agent-brains.md) | Each agent's model (opus / sonnet / haiku) and why, first name, personality and knowledge folder |
@@ -29,17 +38,17 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 1. **PWA first, no native wrapper** for launch. iPhone users install via *Share ▸ Add to Home Screen* (no install prompt on iOS); Android gets an in-app Install button via `beforeinstallprompt`.
 2. **Recipes only from TheCocktailDB; Claude never invents a recipe.** Claude turns photos into structured ingredient lists and writes short explanations; ranking is deterministic code.
 3. **Buy TheCocktailDB's premium key before public release.** The free key `1` is for development/education; multi-ingredient filtering and full lists (the free ingredient list stops at 100) are premium. Once we have it, it's a secret, so all CocktailDB calls go through a Function proxy with a Blobs cache.
-4. **All secrets live in Netlify env vars scoped to Functions** (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `INTERNAL_JOB_SECRET`, …). The browser talks to `/api/*` on our own origin and, for sign-in, to our own Supabase project with the public URL and publishable key only (D7).
-5. **Netlify time limits:** 60 s for normal and streaming functions, 15 min for background functions (no streaming, 256 KB payload, automatic retries). Chat streams in short turns; long agent work runs as a background job tracked in Blobs and polled by the browser.
+4. **All secrets live in Netlify env vars scoped to Functions** (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `DAILY_TOKEN_BUDGET`, …). The browser talks to `/api/*` on our own origin and, for sign-in, to our own Supabase project with the public URL and publishable key only (D7).
+5. **Netlify time limits:** 60 s for normal and streaming functions, 15 min for background functions (no streaming, 256 KB payload, automatic retries). Chat streams in short turns and sends `continue` near the limit. **v1 has no background jobs** (D8 follow-up; revisit in v1.1).
 6. **Agent changes need human approval.** Agents can only *propose*; the server re-checks a strict path allow-list (no functions, config, CI, agent files or dependencies) and commits via the GitHub API only when the user clicks Approve. **Decided (D4): Approve commits straight to `main`**, and that push triggers the Netlify redeploy.
 7. **GitHub token (decided, D2):** fine-grained PAT, this repository only, *Contents: read and write*, no *Workflows*, 30–90 day expiry.
-8. **Claude model default:** `claude-opus-5-5` (thinking always on; tune `effort`; no forced `tool_choice`; handle `stop_reason: "refusal"`). Each agent's frontmatter `model` maps to an API model ID.
+8. **Claude model default:** Opus 5.5 (thinking always on; tune `effort`; no forced `tool_choice`; handle `stop_reason: "refusal"`). Each agent's frontmatter `model` alias maps to an API model ID in `netlify/functions/_shared/models.ts`, the only file that contains model IDs; no request accepts a model.
 9. **Accessibility target:** WCAG 2.2 AA; the camera is never the only way to enter ingredients.
-10. **Netlify Free plan (decided, D3):** 2 rate-limit rules: `/api/vision`, and (since D7 removed `/api/console/login`) proposed `/api/drinks/*`; console routes use Blobs counters.
+10. **Netlify Free plan (decided, D3, D8 #5):** 2 rate-limit rules: `/api/vision` and `/api/drinks/*` (**decided**, D8 #5). Console routes use per-user daily counters in the `budgets` Blobs store.
 11. **No proxy for external articles (decided, D5):** drink-making articles (e.g. National Bartending) are plain outbound links.
 12. **No weather (decided, D6).**
-14. **Launch defaults (decided, D8):** Classic picks (IBA) unless a Premium key gives popular drinks; reasons from the score; favourites are local; public screens and `/api/drinks/*` work without sign-in; second rate-limit rule `/api/drinks/*`.
-13. **Accounts with Supabase Auth (decided, D7):** email/password or Google; `profiles.role` = `user` | `super_admin` with RLS; only `super_admin` can use the Agent Console; every function checks token and role. Partly supersedes D1 and D3. See [06-auth-and-roles.md](06-auth-and-roles.md).
+13. **Accounts with Supabase Auth (decided, D7):** email/password or Google; `profiles.role` = `user` | `super_admin` with RLS; only `super_admin` can use the Agent Console; every function that costs money or changes code checks token and role (narrowed by D8 #4). Partly supersedes D1 and D3. See [06-auth-and-roles.md](06-auth-and-roles.md).
+14. **Launch defaults (decided, D8):** Classic picks (IBA) unless a Premium key gives popular drinks; reasons from the score on a fixed 0–100 scale; favourites are local; public screens and `/api/drinks/*` work without sign-in; second rate-limit rule `/api/drinks/*`; daily Claude budget fails closed and vision may use at most 70 % of it. Details and the Wave 2 follow-ups: [decisions.md](decisions.md) D8, [ADR 0002](adr/0002-full-app.md).
 
 ## Decisions and open questions
 

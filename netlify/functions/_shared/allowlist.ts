@@ -78,10 +78,12 @@ const WRITE_DENY: readonly (readonly [RegExp, string])[] = [
   // Any script in public/ could be registered as a second service worker or load outside the bundle.
   [/^public\/.*\.[cm]?js$/i, "scripts in public/ are human-only"],
   // Security regression tests and tests of human-only code.
-  [/^tests\/(functions|sql|security)\//i, "security and function tests are human-only"],
-  // Tests of human-only code are human-only (prefix match, so auth-guard.test.ts is covered too).
+  // tests/guards/** is the home for future build-guard tests, so they need no name list.
+  [/^tests\/(functions|sql|security|guards)\//i, "security, function and build-guard tests are human-only"],
+  // Tests of human-only code are human-only (prefix match, so auth-guard.test.ts and model-ids.test.ts
+  // are covered too). tree-clean and model-ids test the R2 build guards in scripts/**.
   [
-    /^tests\/unit\/(?:auth|github|claude|agents|models|budget|contracts|routes|cocktaildb|allowlist|site-config|secrets|csp|sw-routing|build-checks)[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$/i,
+    /^tests\/unit\/(?:auth|github|claude|agents|model|budget|contracts|routes|cocktaildb|allowlist|site-config|secrets|csp|sw-routing|build-checks|tree-clean|check-)[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$/i,
     "tests of human-only code are human-only",
   ],
 ];
@@ -225,7 +227,7 @@ const TEST_FLAGS: readonly (readonly [RegExp, string])[] = [
 const HUMAN_ONLY_TARGET =
   /^(?:netlify|scripts|supabase|knowledge|sw|\.claude|\.github)(?:\/|$)|^src\/(?:shared|auth|pages\/console)(?:\/|$)|^src\/lib\/supabase(?:\.[cm]?[jt]s)?$|^src\/sw-register(?:\.[cm]?[jt]s)?$/i;
 const HUMAN_ONLY_FRAGMENT =
-  /(?:^|\/)(?:netlify|scripts)\/|(?:^|\/)src\/(?:shared|auth|pages\/console)(?:\/|$)|(?:^|\/)src\/lib\/supabase\b|(?:^|\/)src\/sw-register\b/i;
+  /(?:^|\/)(?:netlify|scripts)\/|(?:^|\/)src\/(?:shared|auth|pages\/console)(?:\/|$)|(?:^|\/)src\/lib\/supabase(?:\.[cm]?[jt]s)?$|(?:^|\/)src\/sw-register(?:\.[cm]?[jt]s)?$/i;
 const STRING_LITERAL = /(["'`])((?:(?!\1)[^\\\n])*)\1/g;
 
 function reachesHumanOnlyCode(text: string, path: string): boolean {
