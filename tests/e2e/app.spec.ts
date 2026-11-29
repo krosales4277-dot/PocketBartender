@@ -556,8 +556,10 @@ test.describe("wave 3 fixes", () => {
     await setup(page);
     await page.goto(`${site.url}/drink/${MARGARITA.id}`);
     await page.getByRole("button", { name: /^Save .* to favourites/ }).first().click();
+    await expect(page.getByRole("button", { name: /^Remove .* from favourites/ }).first()).toHaveAttribute("aria-pressed", "true");
     await page.goto(`${site.url}/drink/${MOCKTAIL.id}`);
     await page.getByRole("button", { name: /^Save .* to favourites/ }).first().click();
+    await expect(page.getByRole("button", { name: /^Remove .* from favourites/ }).first()).toHaveAttribute("aria-pressed", "true");
     await page.goto(`${site.url}/favourites`);
     await page.getByRole("radiogroup", { name: "Show" }).getByText("Alcoholic", { exact: true }).click();
     await expect(page.getByRole("link", { name: MARGARITA.name })).toBeVisible();

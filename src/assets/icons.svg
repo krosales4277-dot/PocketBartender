@@ -5,10 +5,10 @@
            (or paste this file inline once at the top of <body>, then use href="#icon-help")
     Every icon is DECORATIVE: aria-hidden on the <svg>; the button or text next to it carries the accessible name.
     Style: 24 x 24 grid, 1.75 stroke, round caps and joins, stroke = currentColor (so it follows the text colour and
-    the forced-colors mapping). Size with --icon-s / --icon-m / --icon-l. No inline styles (CSP style-src 'self'):
+    the forced-colors mapping). Size with the icon-s, icon-m and icon-l size tokens. No inline styles (CSP style-src 'self'):
     all colour and size comes from CSS classes.
     Filled variants (icon-heart-fill) use fill="currentColor".
-    Spinner: rotate with a CSS class using animation-duration: var(--dur-spin); under reduced motion the duration is 0 and the arc stays still.
+    Spinner: rotate with a CSS class using animation-duration: the dur-spin token; under reduced motion the duration is 0 and the arc stays still.
   -->
   <!-- This file stays CSS-free (works under style-src 'self'); icons are styled from app CSS. -->
 
@@ -40,7 +40,7 @@
 
   <symbol id="icon-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.500 7h15"/><path d="M9.500 7V4.500h5V7"/><path d="M6.500 7l.8 12.500h9.400L17.500 7"/><path d="M10 11v5M14 11v5"/></g></symbol>
 
-  <!-- Spinner: faint full ring + a 3/4 arc. Rotate the <svg> with CSS (animation-duration: var(--dur-spin)). -->
+  <!-- Spinner: faint full ring + a 3/4 arc. Rotate the <svg> with CSS (animation-duration: the dur-spin token). -->
   <symbol id="icon-spinner" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><circle cx="12" cy="12" r="9" opacity=".25"/><path d="M12 3a9 9 0 0 1 9 9"/></g></symbol>
 
   <symbol id="icon-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></g></symbol>
@@ -65,18 +65,4 @@
   <symbol id="icon-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19.500 12A7.500 7.500 0 0 0 6.300 7.100L4.500 9"/><path d="M4.500 4.500V9H9"/><path d="M4.500 12a7.500 7.500 0 0 0 13.200 4.900l1.800-1.900"/><path d="M19.500 19.500V15H15"/></g></symbol>
   <symbol id="icon-edit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></g></symbol>
 
-  <!--
-    GOOGLE "G" (icon-google-g). Multicolour, NOT currentColor, keep the four brand colours.
-    STATUS: UNVERIFIED. This is the widely published four-path "G" on a 48 x 48 grid reproduced from memory; developers.google.com
-    (branding guidelines) could not be reached from the build session, so it was NOT compared with Google's official asset.
-    BEFORE RELEASE: Juno or the lead downloads the official "G" SVG from Google's sign-in branding page and pastes its paths
-    here, keeping the symbol id. Do not recolour, stretch, outline or add effects to it. Draw it at 18 to 20 px with the
-    label "Continue with Google" next to it (the label is the accessible name; the G is aria-hidden).
-  -->
-  <symbol id="icon-google-g" viewBox="0 0 48 48">
-    <path fill="#EA4335" d="M24 9.500c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/>
-    <path fill="#4285F4" d="M46.980 24.550c0-1.570-.15-3.090-.38-4.550H24v9.020h12.940c-.58 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/>
-    <path fill="#FBBC05" d="M10.530 28.590c-.48-1.450-.76-2.990-.76-4.590s.27-3.140.76-4.590l-7.980-6.190C.92 16.460 0 20.120 0 24c0 3.880.92 7.540 2.560 10.780l7.970-6.190z"/>
-    <path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/>
-  </symbol>
 </svg>
