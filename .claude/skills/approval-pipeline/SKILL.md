@@ -21,14 +21,15 @@ Agents **propose**; only the lead's **Approve** commits, straight to `main` (D4)
 States: `pending → approving → committed`, or `rejected`, `conflict`, `error`. Transitions use `onlyIfMatch` (etag).
 
 ## Path allow-list (server code, default deny)
-- Write allowed: `src/**`, `public/**` except `_headers`, `_redirects`, `sw.js`; `tests/**`; `docs/**`; `index.html`.
+- Source of truth: `WRITE_DENY` in `netlify/functions/_shared/allowlist.ts`; read it before changing this list. Write allowed roughly under `src/`, `public/`, `tests/`, `docs/`, `index.html`, minus the deny list.
+- Also write-denied (WRITE_DENY): `src/auth/**`, `docs/adr/**`, `docs/runbooks/**`, `docs/security/**`, `docs/06-auth-and-roles.md`, `tests/functions|sql|security|guards/**`, build/test config files, `public/*.js` (incl. `_headers`, `_redirects`, `sw.js`), and `src/lib/match.*`, `src/lib/ingredients.*`, `src/data/classic-picks.*` at any extension or as folders, plus their tests.
 - Always denied: `netlify/**`, `netlify.toml`, `.github/**`, `.claude/**`, `CLAUDE.md`, `package.json`, lockfiles, `.env*`, key files, `node_modules/**`.
 - Path checks: relative, no `..`, no leading `/`, no `\`, no control chars or `%`-encoding, POSIX-normalised, case-sensitive, ≤ 200 chars.
 - Limits: ≤ 10 files, ≤ 200 KB each, UTF-8 text.
 - Content flags (reject): `sk-ant-`, `github_pat_`, `ghp_`, `sb_secret_`, `service_role`, `SUPABASE_SECRET`, `-----BEGIN`, `process.env`, new external `fetch(` origins (the Supabase client is created only in `src/lib/supabase.ts`, outside agent edits).
 
 ## Approve (server only)
-1. `Sec-Fetch-Site` + Origin + custom header, then Supabase token + `super_admin` (read from `profiles`) + **recent sign-in ≤ 5 min** (D7/D8 #7; `requireRecentSuperAdmin`, skill `supabase-jwt-in-functions`). 2. `pending → approving` with etag. 3. Re-run every allow-list and content check (also denied: `src/shared/**`, `sw/**`, `src/pages/console/**`, `docs/decisions.md`, `tests/guards/**`). 4. Base-SHA conflict check. 5. Commit (see `github-rest-commits`). 6. Store SHA, `committed`. 7. Show deploy link.
+0. `CONSOLE_ENABLED` → `CONSOLE_APPROVE_ENABLED` (both before request checks, auth, Blobs or GitHub). 1. `Sec-Fetch-Site` + Origin + custom header, then Supabase token + `super_admin` (read from `profiles`) + **recent sign-in ≤ 5 min** (D7/D8 #7; `requireRecentSuperAdmin`, skill `supabase-jwt-in-functions`). 2. `pending → approving` with etag. 3. Re-run every allow-list and content check (also denied: `src/shared/**`, `sw/**`, `src/pages/console/**`, `docs/decisions.md`, `tests/guards/**`). 4. Base-SHA conflict check. 5. Commit (see `github-rest-commits`). 6. Store SHA, `committed`. 7. Show deploy link.
 
 ## Rules
 - Checks run twice: when proposed and when approved.

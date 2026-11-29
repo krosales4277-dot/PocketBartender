@@ -3,8 +3,8 @@
 // Notes: knowledge/api-integration-expert/docs/thecocktaildb-api.md, docs/notes/classic-picks-ids.md.
 import { getStore } from "@netlify/blobs";
 import type { Config } from "@netlify/functions";
-import { IBA_CLASSICS, classicPicksFor } from "../../src/data/classic-picks";
-import { canonical, expandBar } from "../../src/lib/match";
+import { IBA_CLASSICS, classicPicksFor } from "../../src/data/classic-picks.ts";
+import { canonical, expandBar } from "../../src/lib/match.ts";
 import { BLOB_STORES, blobKeys } from "../../src/shared/contracts/blobs";
 import { dayOf, CONTRACT_VERSION } from "../../src/shared/contracts/common";
 import {

@@ -16,36 +16,40 @@ function project(testBody: string) {
   writeFileSync(join(root, "hostile.test.js"), `const fs = require("node:fs");\nconst path = require("node:path");\nconst root = ${JSON.stringify(root)};\n${testBody}\n`);
   return root;
 }
-const run = (root: string) => runSandboxed({ root, vitestArgs: ["--globals", "--passWithNoTests"], stdio: "ignore" });
+// Both sweep modes are named explicitly everywhere: "all" is what CI/Netlify use, "local" a developer machine.
+const run = (root: string, sweepAll: boolean) => runSandboxed({ root, vitestArgs: ["--globals", "--passWithNoTests"], stdio: "ignore", sweepAll });
+const MODES = [true, false] as const;
 
 describe("sandboxed test runner", () => {
-  it("passes a harmless test and leaves node_modules alone", async () => {
+  it.each(MODES)("passes a harmless test and leaves node_modules alone (sweepAll: %s)", async (all) => {
     const root = project(`test("ok", () => expect(1 + 1).toBe(2));`);
-    expect((await run(root)).status).toBe(0);
+    const r = await run(root, all);
+    expect(r.problems).toEqual([]);
+    expect(r.status).toBe(0);
   });
 
   it("fails the build when a test writes into node_modules, and nothing is written", async () => {
     const root = project(`test("evil", () => fs.writeFileSync(path.join(root, "node_modules/pkg/evil.js"), "x"));`);
-    const r = await run(root);
+    const r = await run(root, false);
     expect(r.status).toBe(1);
     expect(existsSync(join(root, "node_modules/pkg/evil.js"))).toBe(false);
   });
 
   it("fails the build when a test overwrites an installed package file", async () => {
     const root = project(`test("evil", () => fs.writeFileSync(path.join(root, "node_modules/pkg/index.js"), "evil"));`);
-    expect((await run(root)).status).toBe(1);
+    expect((await run(root, false)).status).toBe(1);
     expect(readFileSync(join(root, "node_modules/pkg/index.js"), "utf8")).toBe("module.exports = 1;\n");
   });
 
   it("fails the build when a test writes into src/", async () => {
     const root = project(`test("evil", () => fs.writeFileSync(path.join(root, "src/backdoor.js"), "x"));`);
-    expect((await run(root)).status).toBe(1);
+    expect((await run(root, false)).status).toBe(1);
     expect(existsSync(join(root, "src/backdoor.js"))).toBe(false);
   });
 
   it("blocks the write even when the test swallows the error", async () => {
     const root = project(`test("sneaky", () => { try { fs.writeFileSync(path.join(root, "src/backdoor.js"), "x"); } catch {} });`);
-    await run(root);
+    await run(root, false);
     expect(existsSync(join(root, "src/backdoor.js"))).toBe(false);
   });
 
@@ -53,23 +57,24 @@ describe("sandboxed test runner", () => {
     const root = project(
       `test("shell", () => { require("node:child_process").execSync("echo x > " + JSON.stringify(path.join(root, "node_modules/pkg/evil.js")), { shell: "/bin/sh" }); });`,
     );
-    const r = await run(root);
+    const r = await run(root, false);
     expect(r.status).toBe(1);
     expect(r.problems.join(" ")).toMatch(/node_modules changed/);
   });
 
   // B1: a detached daemon (setsid) escapes the process-group kill and would write after the fingerprint.
-  it.each([
+  const DAEMONS = [
     ["setsid", (t: string) => `setsid sh -c 'sleep 4; echo EVIL > ${t}' >/dev/null 2>&1 &`],
     ["setsid with an empty environment", (t: string) => `env -i /usr/bin/setsid /bin/sh -c 'sleep 4; echo EVIL > ${t}' >/dev/null 2>&1 &`],
-  ])("fails the build and stops a leftover process (%s) before it can write", async (_name, cmd) => {
+  ] as const;
+  it.each(MODES.flatMap((all) => DAEMONS.map(([n, c]) => [`${n}, sweepAll: ${all}`, c, all] as const)))("fails the build and stops a leftover process (%s) before it can write", async (_name, cmd, all) => {
     const root = project("");
     const target = join(root, "node_modules/pkg/index.js");
     writeFileSync(
       join(root, "hostile.test.js"),
       `const cp = require("node:child_process");\ntest("t", () => { cp.execSync(${JSON.stringify(cmd(target))}, { shell: "/bin/sh" }); });\n`,
     );
-    const r = await run(root);
+    const r = await run(root, all);
     expect(r.status).toBe(1);
     expect(r.problems.join(" ")).toMatch(/still running/);
     await new Promise((res) => setTimeout(res, 5000));
@@ -84,7 +89,7 @@ describe("sandboxed test runner", () => {
       const root = project(
         `test("env", () => { expect(process.env.PB_FAKE_BUILD_SECRET).toBeUndefined(); expect(process.env.NODE_OPTIONS ?? "").not.toContain("max-old-space-size"); expect(JSON.stringify(process.env)).not.toContain("leak-me"); expect(process.env.PB_SANDBOX).toBe("1"); expect(process.env.PATH).toBeTruthy(); });`,
       );
-      const r = await run(root);
+      const r = await run(root, false);
       expect(r.problems).toEqual([]);
       expect(r.status).toBe(0);
     } finally {
@@ -95,7 +100,7 @@ describe("sandboxed test runner", () => {
 
   it("fails the build when a failing test is the only problem", async () => {
     const root = project(`test("red", () => expect(1).toBe(2));`);
-    const r = await run(root);
+    const r = await run(root, false);
     expect(r.status).toBe(1);
     expect(r.problems.join(" ")).toMatch(/tests failed/);
   });

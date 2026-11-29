@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { VisionRequest, VisionResponse } from "../../../src/shared/contracts/vision";
 import { CONTRACT_VERSION } from "../../../src/shared/contracts/common";
-import { canonical } from "../../../src/lib/match";
+import { canonical } from "../../../src/lib/match.ts";
 
 /** Stable text first so prompt caching can work (skill prompt-engineering-and-evals). */
 export const VISION_SYSTEM_PROMPT = [

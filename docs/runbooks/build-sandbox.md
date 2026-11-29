@@ -31,6 +31,7 @@ A failed build deploys nothing, so detection (layers 2 and 3) is enough to prote
 - **A test can start a non-Node program** (for example `sh -c 'echo x > ...'`). Node's permission model does not bind it. Layers 2 and 3 catch writes into `node_modules`, tracked files, untracked files and unexpected ignored files; `tests/guards/sandbox-runner.meta.ts` proves it for `node_modules`. Writes outside the repo (home folder, global tools) are not detected. Vera's test flags (`child_process`, `require`, computed `import()`) remain the first tripwire.
 - **Outbound network is not restricted** by Node 22's permission model. Keep secrets out of the Builds scope (already the rule).
 - A background process that outlives the test run is killed by the group kill or the `/proc` sweep, and the step fails. Not handled: Linux-less machines (the sweep is skipped), a process that changes user, one respawned faster than 5 sweep passes (the step still fails).
+- **Local sweep and subreapers (local only):** on a developer machine the sweep finds orphans by parent pid 1 (or a vanished parent) and by the `PB_TEST_TMP` marker. Where a subreaper other than pid 1 adopts orphans and the test cleared its environment, a leftover process can be missed. Accepted: **production deploys only from Git-triggered Netlify builds** (where `CI`/`NETLIFY` is set and the sweep is `all`), **never `netlify deploy --prod` from a laptop**.
 - Another Vite/Vitest process writing into `node_modules` while the test step runs is reported as tampering (no cache folder is skipped).
 
 ## Guard tests
@@ -38,7 +39,7 @@ A failed build deploys nothing, so detection (layers 2 and 3) is enough to prote
 | Test | Runs in | Proves |
 |---|---|---|
 | `tests/guards/sandbox-canary.test.ts` | `npm test` (inside the sandbox) | Writes to `node_modules`, `src`, `netlify/functions`, `public`, `tests`, `scripts`, `docs`, the repo root and existing files (`netlify.toml`, `package.json`) are denied; only the temp dir is writable; a node child process is restricted too. Fails if `PB_SANDBOX` is unset (bare `vitest` / `npm run test:raw`). |
-| `tests/guards/sandbox-runner.meta.ts` | `npm run test:guards` (plain Vitest, part of `npm run check`) | Builds a throwaway project and runs hostile tests through the real runner: a write into `node_modules` or `src` fails the build and leaves no file; a swallowed error still leaves no file; a shell escape into `node_modules` is caught by the fingerprint; a delayed `setsid` writer (with and without an empty environment) is killed, fails the build and never writes; a fake build secret and `NODE_OPTIONS` do not reach the tests; the fingerprint reacts to add, resize, touch and remove, including under `.vite-temp`. |
+| `tests/guards/sandbox-runner.meta.ts` | `npm run test:guards` (plain Vitest, part of `npm run check`) | Builds a throwaway project and runs hostile tests through the real runner: a write into `node_modules` or `src` fails the build and leaves no file; a swallowed error still leaves no file; a shell escape into `node_modules` is caught by the fingerprint; a delayed `setsid` writer (with and without an empty environment, in both sweep modes) is killed, fails the build and never writes; a fake build secret and `NODE_OPTIONS` do not reach the tests; the fingerprint reacts to add, resize, touch and remove, including under `.vite-temp`. |
 | `tests/unit/tree-clean.test.ts` | `npm test` | Layer 3, including unexpected ignored files. |
 
 `tests/guards/` is denied to the Agent Console (Vera's allow-list), so agents cannot edit these tests.
@@ -53,21 +54,36 @@ A failed build deploys nothing, so detection (layers 2 and 3) is enough to prote
 
 ## One-off check on a Deploy Preview (V1, for the lead)
 
-Goal: confirm that nothing secret is visible to the build and that the checkout holds no credential. Run it once on a Deploy Preview, then delete the commit. It prints **names and counts only**. Never print values.
+Goal: prove that the build's tests cannot see secrets and that the checkout holds no stored Git credential. You do it once, in the Netlify website. It prints **names and counts only, never values**. The file goes in `tests/guards/`, which the Agent Console cannot touch.
 
-1. Create a throwaway branch `tmp/env-check` and add a file `tests/guards/zz-env-check.test.ts` (a normal session, not the console):
+1. Make a throwaway branch of the repo (GitHub, branch menu, type `tmp/v1-check`, Create branch).
+2. On that branch, add the file `tests/guards/zz-v1-check.test.ts` (GitHub, Add file, Create new file) with exactly this content, then commit it to the branch:
 
    ```ts
    import { it } from "vitest";
-   import { readFileSync } from "node:fs";
-   it("env names and git credentials (names and counts only)", () => {
+   import { existsSync, readFileSync } from "node:fs";
+   import { homedir } from "node:os";
+   const CRED = /(extraheader|insteadOf|password|token|x-access-token|https:\/\/[^/\s]*@)/gi;
+   const count = (p: string) => (existsSync(p) ? (readFileSync(p, "utf8").match(CRED) ?? []).length : -1);
+   it("V1 (names and counts only)", () => {
      console.log("TEST_ENV_NAMES", Object.keys(process.env).sort().join(","));
-     const cfg = readFileSync(`${process.cwd()}/.git/config`, "utf8");
-     console.log("GIT_CONFIG_CREDENTIAL_LINES", (cfg.match(/(extraheader|insteadOf|password|token|x-access-token|https:\/\/[^/\s]*@)/gi) ?? []).length);
+     for (const p of [`${process.cwd()}/.git/config`, `${homedir()}/.gitconfig`, `${homedir()}/.git-credentials`, `${homedir()}/.config/git/credentials`, `${homedir()}/.netrc`])
+       console.log("CRED_LINES", p.replace(homedir(), "~"), count(p));
+     let pid = process.ppid; const names = new Set<string>();
+     for (let i = 0; i < 12 && pid > 1; i++) {
+       try { for (const kv of readFileSync(`/proc/${pid}/environ`, "utf8").split("\0")) if (kv) names.add(kv.slice(0, kv.indexOf("="))); } catch {}
+       const st = readFileSync(`/proc/${pid}/stat`, "utf8"); pid = Number(st.slice(st.lastIndexOf(")") + 2).split(" ")[1]);
+     }
+     console.log("ANCESTOR_ENV_NAMES", [...names].sort().join(","));
    });
    ```
 
-2. In `netlify.toml` temporarily change nothing; push the branch so Netlify builds a Deploy Preview. Open the deploy log and find the two lines.
-3. Expected: `TEST_ENV_NAMES` lists only `CI, HOME, LANG, LC_ALL, NODE_NO_WARNINGS, NODE_ENV, PATH, PB_SANDBOX, PB_TEST_TMP, TERM, TMPDIR, TZ` plus the names Vitest itself adds (`BASE_URL, DEV, FORCE_TTY, MODE, NODE_OPTIONS, PROD, SSR, TEST, VITEST, VITEST_MODE, VITEST_POOL_ID, VITEST_WORKER_ID`). Any other name (for example `GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `SUPABASE_*`, `NETLIFY_*`) means the allow-list is broken: stop and tell Ruben. `GIT_CONFIG_CREDENTIAL_LINES` should be `0`; anything else means the checkout carries a credential, which tests can read (`--allow-fs-read=*`).
-4. For the names of variables in the **build** (not the tests), add `node -e "console.log(Object.keys(process.env).sort().join(','))"` as a temporary first line of a branch-only build command, or read Site configuration, Environment variables, filtered to scope "Builds". Names only; the Builds scope must hold only `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`.
-5. Undo: delete the branch and the Deploy Preview. Nothing from this check goes to `main`.
+3. Get a Deploy Preview of that branch: open a **draft pull request** from `tmp/v1-check` into `main` (or, in Netlify, Site configuration, Build and deploy, Branches and deploy contexts, turn on branch deploys for `tmp/v1-check`). Netlify, Deploys, open the new preview's deploy log.
+4. In the log, search for `sweep:`, `TEST_ENV_NAMES`, `CRED_LINES` and `ANCESTOR_ENV_NAMES`. The check passes only if all of these are true:
+   - the sweep line says `sweep: all`;
+   - every `CRED_LINES` number is `0` or `-1` (`-1` means the file does not exist);
+   - `ANCESTOR_ENV_NAMES` contains `NETLIFY`;
+   - no name in `ANCESTOR_ENV_NAMES` matches `TOKEN`, `SECRET`, `PASSWORD`, `AUTH`, `CREDENTIAL`, `BLOBS_CONTEXT` or `KEY`, except `SUPABASE_PUBLISHABLE_KEY` and `VITE_SUPABASE_PUBLISHABLE_KEY`;
+   - `TEST_ENV_NAMES` holds only `CI, HOME, LANG, LC_ALL, NODE_NO_WARNINGS, PATH, PB_SANDBOX, PB_TEST_TMP, TERM, TMPDIR, TZ` plus names Vitest adds itself (`BASE_URL, DEV, FORCE_TTY, MODE, NODE_ENV, NODE_OPTIONS, PROD, SSR, TEST, VITEST, VITEST_MODE, VITEST_POOL_ID, VITEST_WORKER_ID`).
+   If any line fails, do not switch Approve on; send the log lines (names and counts only) to Ruben.
+5. Clean up: close the draft pull request without merging, delete the branch `tmp/v1-check` (GitHub, Branches, trash icon), and in Netlify delete that deploy under Deploys if you want. Nothing from this check goes to `main`. The test file is not a permanent guard; it is deleted with the branch.

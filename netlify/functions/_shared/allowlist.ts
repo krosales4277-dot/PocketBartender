@@ -66,8 +66,10 @@ const WRITE_DENY: readonly (readonly [RegExp, string])[] = [
   // Vera B4: Netlify Functions import these (vision-prompt.ts and drinks.mts → src/lib/match.ts →
   // src/lib/ingredients.ts; drinks.mts → src/data/classic-picks.ts), so they run next to the secrets.
   // tests/guards/function-imports.test.ts fails if a function ever imports another agent-editable file.
-  [/^src\/lib\/(?:match|ingredients)\.ts$/i, "code the Netlify Functions import is human-only (B4)"],
-  [/^src\/data\/classic-picks\.ts$/i, "code the Netlify Functions import is human-only (B4)"],
+  // B4-bis: the whole stem at ANY extension and as a folder, because a bundler that tries .js before .ts
+  // (or /index.*) would otherwise pick up an agent-written sibling such as src/lib/match.js.
+  [/^src\/lib\/(?:match|ingredients)(?:\.[^/]+)?$|^src\/lib\/(?:match|ingredients)\//i, "code the Netlify Functions import is human-only (B4)"],
+  [/^src\/data\/classic-picks(?:\.[^/]+)?$|^src\/data\/classic-picks\//i, "code the Netlify Functions import is human-only (B4)"],
   [/^docs\/decisions\.md$/i, "the lead's decision log is human-only (D8 #10)"],
   [/^docs\/security\//i, "security policy docs are human-only"],
   // Docs that steer operations, auth and architecture: a misleading edit would steer the lead or other agents.
@@ -234,6 +236,8 @@ const TEST_FLAGS: readonly (readonly [RegExp, string])[] = [
     /\bimport(?:Actual|Mock)\s*(?:<[^>]*>\s*)?\(\s*(?!(?:"[^"\n]*"|'[^'\n]*'|`[^`$\n]*`)\s*[,)])|\bimport(?:Actual|Mock)\s*(?:<[^>]*>\s*)?\(\s*["'`]node:/,
     "loads modules or globals indirectly",
   ],
+  // Vera N-1 tripwire: /proc/<pid>/environ, /proc/self/mem and friends.
+  [/\/proc\b|\benviron\b/, "reads other processes' memory or environment"],
   // Vera M-1: ways to outlive the test run.
   [/\bsetsid\b|\bnohup\b|\bdetached\s*:/, "starts a process that outlives the build"],
 ];

@@ -19,7 +19,7 @@ Decision D7. Working code: `knowledge/supabase-auth-engineer/examples/auth-guard
 6. Env: only `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`. No secret or service key anywhere.
 
 ## Approve (D4)
-Order: POST + `Sec-Fetch-Site` same-origin (if sent) + `Origin` = site + `x-pb-console: 1` → authorize → `super_admin` → latest `amr` (`password` or `oauth`) ≤ 5 min old, else 401 `reauth_required` → (optional, lead's choice) `aal2` → then the approval pipeline's allow-list, content checks, base-SHA check, budgets and audit trail unchanged.
+Order: `CONSOLE_ENABLED` → `CONSOLE_APPROVE_ENABLED` (both before request checks, auth, Blobs or GitHub) → POST + `Sec-Fetch-Site` same-origin (if sent) + `Origin` = site + `x-pb-console: 1` → authorize → `super_admin` → latest `amr` (`password` or `oauth`) ≤ 5 min old, else 401 `reauth_required` → (optional, lead's choice) `aal2` → then the approval pipeline's allow-list, content checks, base-SHA check, budgets and audit trail unchanged.
 
 ## Background jobs
 None in v1 (D8 follow-up). If added in v1.1, forward the caller's token, re-run `authorize` at start and on retry, never store tokens in Blobs.

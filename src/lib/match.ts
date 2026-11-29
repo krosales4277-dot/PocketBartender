@@ -2,7 +2,7 @@
 // raw = 100*coverage - 25*missing - 8*substitutions + 10*exact + 6*IBA + 5*balance
 // Display 0-100 = raw / MAX_RAW * 100 on a fixed scale (D8 follow-up), so a drink's score never changes with the list; sort by raw, then name.
 
-import { ALWAYS_OPTIONAL, STAND_INS, canonical, expandBar, norm } from "./ingredients";
+import { ALWAYS_OPTIONAL, STAND_INS, canonical, expandBar, norm } from "./ingredients.ts";
 export { canonical, expandBar };
 
 export type DrinkRecord = Record<string, string | null | undefined>;

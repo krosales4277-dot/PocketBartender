@@ -20,6 +20,7 @@ metadata:
 | `DAILY_TOKEN_BUDGET` | no | cost guard; required (missing → 503 fail closed) |
 
 Rules:
+- **Builds scope holds only** `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`: build-time tests can read ancestor environments (`/proc`). Everything else is Functions-only.
 - Set in Netlify (UI/CLI/API), scope **Functions** only, mark **Contains secret values**. Keys ≤ 255 chars, values ≤ 5,000 chars.
 - Read only in functions via `process.env`. Never import env in `src/`; never use a public bundler prefix (`VITE_…`) for a secret.
 - Never commit `.env` files; `.env*` stays in `.gitignore`.

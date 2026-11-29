@@ -82,8 +82,9 @@ export function startTicks(pid) {
 /**
  * Same-user processes that started at or after `since` (clock ticks) and are not us or zombies.
  * `all` (CI / Netlify, a single-purpose machine): every such process. Otherwise (a developer machine, where an
- * unrelated program may start during the run): only orphans (parent pid 1 or a subreaper's) or processes that
- * carry this run's PB_TEST_TMP marker in their environment.
+ * unrelated program may start during the run): only orphans (parent pid 1, or a parent that no longer exists) or processes that
+ * carry this run's PB_TEST_TMP marker in their environment. Known local-only gap: where a subreaper (not pid 1)
+ * adopts orphans, an unmarked orphan of a test that cleared its environment is not found; CI/Netlify use `all`.
  * @param {number} since @param {string} marker @param {boolean} all
  * @returns {number[]}
  */
@@ -182,6 +183,7 @@ export async function runSandboxed({ root, vitestArgs = [], vitestBin = join(her
     env: testEnv(tmp, process.env),
   });
   const since = child.pid ? startTicks(child.pid) : null;
+  if (stdio === "inherit") console.log(`test:sandboxed: sweep: ${sweepAll ? "all" : "local"}`); // proves the mode in the Netlify deploy log
   /** @type {number | string} */
   const code = await new Promise((res) => {
     child.on("error", () => res(-1));
