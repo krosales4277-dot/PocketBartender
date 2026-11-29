@@ -18,6 +18,9 @@ export function rankRecipes(recipes: readonly Recipe[], bar: readonly string[], 
   return out.sort((a, b) => (order.get(a.recipe.id) ?? 0) - (order.get(b.recipe.id) ?? 0));
 }
 
+/** "Mocktails only": strictly non-alcoholic ("Alcohol optional" recipes usually contain a spirit). */
+export const isMocktail = (r: Recipe): boolean => alcoholLabel(r.alcoholic).kind === "non-alcoholic";
+
 export const nonAlcoholicOf = (recipes: readonly Recipe[]): Recipe[] => recipes.filter((r) => alcoholLabel(r.alcoholic).kind === "non-alcoholic");
 
 export function cardContext(item: RankedRecipe, bar: readonly string[], staplesOn: boolean, nonAlc: readonly Recipe[], source?: "classics" | "popular"): CardContext {

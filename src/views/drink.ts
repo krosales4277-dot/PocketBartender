@@ -39,6 +39,8 @@ export const drinkView: View = (ctx) => {
   const root = h("div", {});
   const id = drinkIdFrom(ctx.path) ?? "";
   let stopRate = () => undefined as void;
+  // Ask for picks at most once per visit to this page (avoids a request loop when no mocktail is known).
+  let probedAlt = false;
   ctx.onLeave(() => stopRate());
 
   async function render(recipe: Recipe): Promise<void> {
@@ -89,7 +91,13 @@ export const drinkView: View = (ctx) => {
     ));
     root.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
     // Learn which non-alcoholic picks exist (for the alternative link) without blocking the page.
-    if (kind === "alcoholic" && !alt && navigator.onLine) void getPicks().then(() => { if (ctx.alive() && !root.querySelector("a[href^='/drink/']:not(.ext-link)") ) void render(recipe); }).catch(() => undefined);
+    if (kind === "alcoholic" && !alt && !probedAlt && navigator.onLine) {
+      probedAlt = true;
+      void getPicks().then(() => {
+        const found = knownRecipes().some((r) => r.id !== recipe.id && alcoholLabel(r.alcoholic).kind === "non-alcoholic");
+        if (ctx.alive() && found) void render(recipe);
+      }).catch(() => undefined);
+    }
   }
 
   const load = async (): Promise<void> => {

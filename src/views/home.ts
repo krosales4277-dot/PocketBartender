@@ -7,7 +7,7 @@ import { getPicks, ApiFailure, rememberRecipes } from "../lib/api";
 import { loadPrefs, savePrefs } from "../lib/prefs";
 import type { PicksResponse } from "../shared/contracts/drinks";
 import { compact, button, drinkCard, linkButton, rateLimitedCard, segmented, skeletonCards, statusCard } from "./components";
-import { cardContext, nonAlcoholicOf, rankRecipes } from "./ranking";
+import { cardContext, isMocktail, nonAlcoholicOf, rankRecipes } from "./ranking";
 import { COPY } from "./copy";
 import { openWelcome, shouldWelcome } from "./welcome";
 import type { View } from "./types";
@@ -49,7 +49,7 @@ export const homeView: View = (ctx) => {
       const popular = data.kind === "popular";
       const names = bar.names();
       let ranked = rankRecipes(data.drinks, names, prefs.staples);
-      if (mocktailsOnly) ranked = ranked.filter((r) => !/^alcoholic$/i.test((r.recipe.alcoholic ?? "Alcoholic").trim()));
+      if (mocktailsOnly) ranked = ranked.filter((r) => isMocktail(r.recipe));
       const nonAlc = nonAlcoholicOf(data.drinks);
       picksHost.replaceChildren(...compact(
         h("h2", { id: "picks-title" }, popular ? COPY.topTitle : COPY.classicsTitle),
