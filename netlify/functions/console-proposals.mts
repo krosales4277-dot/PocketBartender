@@ -1,7 +1,7 @@
 // Proposals: list, detail (with base content for the diff), Approve (commits to main, D4) and Reject.
 //   GET  /api/console/proposals              requireSuperAdmin
 //   GET  /api/console/proposals/:id          requireSuperAdmin
-//   POST /api/console/proposals/:id/approve  requireRecentSuperAdmin (request checks + sign-in ≤ 5 min)
+//   POST /api/console/proposals/:id/approve  CONSOLE_APPROVE_ENABLED=true, then requireRecentSuperAdmin (request checks + sign-in ≤ 5 min)
 //   POST /api/console/proposals/:id/reject   requireConsoleWrite
 // Approve runs the state machine in _shared/proposals.ts: pending → approving (etag) → re-read → checkProposal
 // again on the stored bytes → base-SHA conflict check → one atomic commit → committed. Idempotent (ADR 0002 §3).
@@ -10,7 +10,7 @@ import type { Config } from "@netlify/functions";
 import { SafeId } from "../../src/shared/contracts/common";
 import { DecisionRequest, DecisionResponse, ProposalResponse, ProposalsResponse } from "../../src/shared/contracts/console";
 import { ERROR_STATUS, errorBody, type ErrorCode } from "../../src/shared/contracts/errors";
-import { consoleDisabledResponse, consoleEnabled } from "./_shared/agents";
+import { approveEnabled, consoleDisabledResponse, consoleEnabled } from "./_shared/agents";
 import {
   authErrorResponse, requireConsoleWrite, requireRecentSuperAdmin, requireSuperAdmin, type RecentOptions,
 } from "./_shared/auth";
@@ -125,6 +125,8 @@ export async function handle(req: Request, deps: ProposalsDeps = realDeps()): Pr
     }
 
     if (r.kind === "approve") {
+      // Second switch (C-1b): before auth, Blobs or GitHub. Reject stays available.
+      if (!approveEnabled(deps.env)) return consoleDisabledResponse("approve-disabled");
       let auth;
       try {
         auth = await requireRecentSuperAdmin(req, authOpts);

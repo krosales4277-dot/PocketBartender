@@ -35,15 +35,19 @@ export const snapView: View = (ctx) => {
     if (!(await isSignedIn())) {
       const ok = await promptSignIn("photo", () => stage.querySelector<HTMLElement>("button") ?? root);
       if (!ok || !ctx.alive()) return;
-      // After sign-in the picker opens once without another tap, when the browser still counts the tap as recent.
-      if (navigator.userActivation?.isActive !== false) { input.click(); return; }
-      status.textContent = "Signed in. Tap Snap my bar to choose a photo.";
+      // After sign-in the picker opens without another tap only while the browser still counts the tap as recent.
+      // No userActivation API (older Safari): try anyway, and still show the note in case the picker didn't open.
+      const active = navigator.userActivation?.isActive;
+      if (active !== false) input.click();
+      if (active !== true) showHero(true);
       return;
     }
     input.click();
   }
 
-  function showHero(): void {
+  /** `signedInNote`: after sign-in the picker may not have opened, so say what to do next (visible, not only spoken) and focus Snap. */
+  function showHero(signedInNote = false): void {
+    status.textContent = signedInNote ? COPY.snapSignedInNote : "";
     const offline = !navigator.onLine;
     const snapBtn = button(COPY.snapAction, "btn btn-primary btn-block btn-tall", "camera", () => { void openPicker(camera); });
     const chooseBtn = button(COPY.snapChoose, "btn btn-secondary btn-block", undefined, () => { void openPicker(library); });
@@ -53,18 +57,22 @@ export const snapView: View = (ctx) => {
     const typeBtn = button(COPY.typeAction, "btn btn-secondary btn-block", undefined, () => showConfirm([], false));
     stage.replaceChildren(h("section", { class: "hero", "aria-labelledby": "snap-hero" }, h("div", { class: "hero-inner" },
       svgIcon("camera", "l", "hero-icon"), h("h2", { id: "snap-hero" }, COPY.snapAction),
-      h("p", {}, "Take a photo of your bottles, your fridge or your meal."),
+      h("p", {}, COPY.snapIntro),
+      signedInNote ? h("p", { class: "field-note" }, svgIcon("check", "s"), COPY.snapSignedInNote) : null,
       snapBtn, chooseBtn, typeBtn,
       offline ? h("p", { id: reasonId, class: "field-note" }, svgIcon("cloud-off", "s"), COPY.snapOffline, " ", h("a", { href: "/bar" }, "Use My bar")) : null,
       h("p", { class: "muted small" }, svgIcon("info", "s"), COPY.snapPrivacy))));
+    if (signedInNote) snapBtn.focus();
   }
 
   async function analyse(retried = false): Promise<void> {
     if (!photo) return;
     abort = new AbortController();
     const cancel = button("Cancel", "btn btn-secondary", undefined, () => { abort?.abort(); photo = null; clearThumb(); showHero(); root.querySelector<HTMLElement>("h1")?.focus(); });
-    const line = h("p", { class: "analysing", role: "status", "aria-live": "polite" }, svgIcon("spinner", "m", "spin"), COPY.snapAnalysing);
-    stage.replaceChildren(h("section", { class: "status-card", "aria-busy": "true" }, thumb(), line, h("p", { class: "muted small" }, COPY.snapPrivacy), h("div", { class: "actions" }, cancel)));
+    const line = h("p", { class: "analysing" }, svgIcon("spinner", "m", "spin"), COPY.snapAnalysing);
+    // The page's one persistent status node says it (a node created with its text already in it is often not read).
+    status.textContent = COPY.snapAnalysing;
+    stage.replaceChildren(h("section", { class: "status-card" }, thumb(), line, h("p", { class: "muted small" }, COPY.snapPrivacy), h("div", { class: "actions" }, cancel)));
     cancel.focus();
     try {
       const res = await postVision({ mode: "bar", image: { mediaType: "image/jpeg", data: photo.base64 } }, abort.signal);
@@ -89,6 +97,7 @@ export const snapView: View = (ctx) => {
 
   type Fail = "empty" | "bad" | "failed" | "rate" | "budget" | "offline" | "signin";
   function showFailure(kind: Fail, retryAfter: number | null = null): void {
+    status.textContent = "";
     const again = button("Try another photo", "btn btn-primary", "camera", () => { photo = null; clearThumb(); showHero(); void openPicker(camera); });
     const type = button("Type ingredients", "btn btn-secondary", undefined, () => showConfirm([], false));
     let card: HTMLElement;
@@ -107,6 +116,7 @@ export const snapView: View = (ctx) => {
   }
 
   function showConfirm(detected: string[], fromPhoto: boolean): void {
+    status.textContent = "";
     clearThumb();
     photo = null; // the photo is gone once we have the list
     const items = [...new Set([...detected, ...bar.names()])];

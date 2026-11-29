@@ -3,6 +3,7 @@
 // focus returns to the opener. One sheet at a time (AC-NAV-4). The sheet code loads on first use.
 import { h } from "../lib/dom";
 import type { AuthReason } from "../auth";
+import { OPEN_SIGN_IN_EVENT, type OpenSignInDetail } from "../shared/contracts/mount";
 
 export type SheetMode = "sign-in" | "sign-up" | "reauth";
 
@@ -75,18 +76,26 @@ export function promptSignIn(reason: AuthReason, returnFocus: () => HTMLElement 
   });
 }
 
-/** Detail of the window event other screens (the console) fire to ask for the sheet. */
-export interface OpenSigninDetail { reason?: AuthReason; mode?: SheetMode; onDone?: (signedIn: boolean) => void }
-export const OPEN_SIGNIN_EVENT = "pb:open-signin";
+/** Map the shared event's reason to a sheet mode and a reason line (src/shared/contracts/mount.ts). */
+export function sheetFor(reason: OpenSignInDetail["reason"]): { mode: SheetMode; reason?: AuthReason } {
+  if (reason === "reauth") return { mode: "reauth" };
+  if (reason === "expired") return { mode: "sign-in", reason: "sessionExpired" };
+  return { mode: "sign-in", reason: "agents" };
+}
 
-/** The console (Theo) dispatches CustomEvent("pb:open-signin", { detail }) to open the sheet from outside src/views. */
+/**
+ * Other screens (the Agents page) dispatch OPEN_SIGN_IN_EVENT on window to ask for the sheet. We say we handled it
+ * (preventDefault), open one sheet, return focus with detail.returnFocus() and call detail.done(signedIn) exactly once.
+ */
 export function listenForSignInRequests(): void {
-  window.addEventListener(OPEN_SIGNIN_EVENT, (e) => {
-    const d = ((e as CustomEvent<OpenSigninDetail | undefined>).detail ?? {}) as OpenSigninDetail;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    void openAuthSheet(d.mode ?? "sign-in", () => (opener?.isConnected ? opener : document.getElementById("main")), {
-      ...(d.reason ? { reason: d.reason } : {}),
-      ...(d.onDone ? { onDone: d.onDone } : {}),
-    }).catch(() => d.onDone?.(false));
+  window.addEventListener(OPEN_SIGN_IN_EVENT, (e) => {
+    const d = (e as CustomEvent<OpenSignInDetail | undefined>).detail;
+    if (!d || typeof d.done !== "function") return;
+    e.preventDefault();
+    let finished = false;
+    const done = (ok: boolean) => { if (finished) return; finished = true; try { d.done(ok); } catch { /* the caller's problem */ } };
+    const { mode, reason } = sheetFor(d.reason);
+    const focusBack = () => { try { return d.returnFocus() ?? document.getElementById("main"); } catch { return document.getElementById("main"); } };
+    void openAuthSheet(mode, focusBack, { ...(reason ? { reason } : {}), onDone: done }).catch(() => done(false));
   });
 }

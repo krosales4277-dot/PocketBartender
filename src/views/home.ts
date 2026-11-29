@@ -6,10 +6,9 @@ import { favourites, inWindow, type Favourite } from "../lib/favourites";
 import { getPicks, ApiFailure, rememberRecipes } from "../lib/api";
 import { loadPrefs, savePrefs } from "../lib/prefs";
 import type { PicksResponse } from "../shared/contracts/drinks";
-import { compact, button, drinkCard, linkButton, rateLimitedCard, segmented, skeletonCards, statusCard } from "./components";
+import { attributionLine, compact, button, drinkCard, linkButton, rateLimitedCard, segmented, skeletonCards, statusCard } from "./components";
 import { cardContext, isMocktail, nonAlcoholicOf, rankRecipes } from "./ranking";
 import { COPY } from "./copy";
-import { openWelcome, shouldWelcome } from "./welcome";
 import type { View } from "./types";
 
 let cachedPicks: PicksResponse | null = null; // this visit only; the service worker keeps the offline copy
@@ -18,13 +17,17 @@ export const homeView: View = (ctx) => {
   const root = h("div", {});
   const h1 = h("h1", { tabindex: "-1" }, "Pocket Bartender");
   const mock = h("button", { type: "button", class: "btn btn-secondary", "aria-pressed": "false" }, svgIcon("leaf", "m"), COPY.mocktailsOnly);
-  void loadPrefs().then((p) => { if (p.mocktailsDefault) mock.setAttribute("aria-pressed", "true"); });
-  mock.addEventListener("click", () => {
-    const on = mock.getAttribute("aria-pressed") !== "true";
+  // /?mocktails=1 (the drink page's "Browse mocktails" link) turns the filter on for this visit without saving it.
+  const forced = new URLSearchParams(window.location.search).get("mocktails") === "1";
+  if (forced) mock.setAttribute("aria-pressed", "true");
+  void loadPrefs().then((p) => { if (p.mocktailsDefault && !forced) mock.setAttribute("aria-pressed", "true"); });
+  const setMocktails = (on: boolean, announceIt: boolean) => {
     mock.setAttribute("aria-pressed", String(on));
     void loadPrefs().then((p) => savePrefs({ ...p, mocktailsDefault: on }));
+    if (announceIt) announce(on ? COPY.mocktailsOn : COPY.mocktailsOff);
     void paintPicks();
-  });
+  };
+  mock.addEventListener("click", () => { setMocktails(mock.getAttribute("aria-pressed") !== "true", true); });
   const hero = h("section", { class: "hero", "aria-labelledby": "hero-title" },
     h("div", { class: "hero-inner" },
       svgIcon("camera", "l", "hero-icon"),
@@ -50,13 +53,14 @@ export const homeView: View = (ctx) => {
       const names = bar.names();
       let ranked = rankRecipes(data.drinks, names, prefs.staples);
       if (mocktailsOnly) ranked = ranked.filter((r) => isMocktail(r.recipe));
-      const nonAlc = nonAlcoholicOf(data.drinks);
+      const nonAlc = nonAlcoholicOf(data.drinks, names, prefs.staples);
       picksHost.replaceChildren(...compact(
         h("h2", { id: "picks-title" }, popular ? COPY.topTitle : COPY.classicsTitle),
         h("p", { class: "muted" }, popular ? COPY.topSub : COPY.classicsSub),
         fromCache ? h("p", { class: "muted" }, COPY.offlineCached) : null,
         names.length === 0 ? h("div", { class: "banner-card" }, h("p", {}, COPY.noBar),
           h("div", { class: "actions" }, linkButton("Open My bar", "/bar", "btn btn-secondary"), linkButton(COPY.snapAction, "/snap", "btn btn-secondary", "camera"))) : null,
+        mocktailsOnly && ranked.length === 0 ? statusCard("empty", COPY.noMocktailsToday, "Turn off Mocktails only to see all of today's picks.", [button(COPY.showAllDrinks, "btn btn-secondary", undefined, () => { setMocktails(false, true); mock.focus(); })]) : null,
         h("div", { class: "stack" }, ...ranked.slice(0, 5).map((i) => drinkCard(i.recipe, cardContext(i, names, prefs.staples, nonAlc, popular ? "popular" : "classics")))),
       ));
     };
@@ -108,9 +112,8 @@ export const homeView: View = (ctx) => {
   const stopFav = favourites.subscribe(() => { if (ctx.alive()) void paintFav(); });
   ctx.onLeave(stopFav);
 
-  root.append(h1, hero, picksHost, favHost);
+  root.append(h1, hero, picksHost, favHost, attributionLine());
   void paintPicks();
   void paintFav();
-  if (shouldWelcome()) queueMicrotask(() => openWelcome(h1));
   return root;
 };

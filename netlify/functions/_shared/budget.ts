@@ -89,7 +89,7 @@ export function tokensFromUsage(usage: {
 // ---------- counters ----------
 type Counter = { used: number; etag: string | undefined; exists: boolean };
 
-/** Counters are `{ used, day }`, the same shape _shared/vision-budget.ts reads and writes on the shared keys. */
+/** Counters are `{ used, day }` on the keys from blobKeys (vision and console share this module). */
 function dayFromKey(key: string): string {
   return /(\d{4}-\d{2}-\d{2})$/.exec(key)?.[1] ?? "";
 }

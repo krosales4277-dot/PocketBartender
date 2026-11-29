@@ -16,9 +16,9 @@
 .con-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--target-min); min-width: var(--target-min);
   padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid transparent; font: inherit; font-weight: var(--weight-semibold);
   cursor: pointer; text-decoration: none; transition: transform var(--dur-fast) var(--ease-spring); }
-.con-btn:active:not(:disabled) { transform: scale(0.97); }
+.con-btn:active:not(:disabled, [aria-disabled="true"]) { transform: scale(0.97); }
 .con-btn:focus-visible, .con-send:focus-visible, .con-file-row:focus-visible, .con-agent-name:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
-.con-btn:disabled, .con-send:disabled { opacity: 0.5; cursor: not-allowed; }
+.con-btn:disabled, .con-btn[aria-disabled="true"], .con-send:disabled { opacity: 0.5; cursor: not-allowed; }
 .con-btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
 .con-btn-secondary { background: var(--color-surface-raised); color: var(--color-text); border-color: var(--color-border-strong); }
 .con-btn-danger { background: var(--color-surface-raised); color: var(--color-danger); border-color: var(--color-border-strong); }
@@ -26,11 +26,10 @@
 .con-btn-text .con-icon { transition: transform var(--dur-base) var(--ease-out); }
 .con-btn-text[aria-expanded="true"] .con-icon { transform: rotate(180deg); }
 .con-btn-block { width: 100%; }
-.con-back { margin-left: calc(-1 * var(--space-2)); }
 .con-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
 @media (hover: hover) {
-  .con-btn-secondary:hover:not(:disabled) { background: var(--color-surface); }
-  .con-btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
+  .con-btn-secondary:hover:not(:disabled, [aria-disabled="true"]) { background: var(--color-surface); }
+  .con-btn-primary:hover:not(:disabled, [aria-disabled="true"]) { filter: brightness(1.06); }
 }
 
 /* Status cards (4.13) */
@@ -69,6 +68,11 @@
 .con-agent-heading { margin: 0; font-family: var(--font-display); font-size: var(--text-title3); line-height: var(--lh-title3); }
 .con-agent-name { color: var(--color-text); text-decoration: none; }
 .con-agent-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-l); }
+/* The whole card is the link's hit area, so the focus ring goes round the card (Sable L1). */
+@supports selector(:has(*)) {
+  .con-agent-name:focus-visible { outline: none; }
+  .con-agent:has(.con-agent-name:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+}
 .con-agent-role { margin: 0; color: var(--color-text-muted); font-size: var(--text-subhead); line-height: var(--lh-subhead);
   display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .con-agent-model { margin: 0; }
@@ -82,12 +86,14 @@
 .con-agent:active { transform: scale(0.985); }
 
 /* Chat (4.12) */
-.con-page-chat { padding-bottom: calc(var(--composer-max, 9rem) + var(--space-7)); }
+/* --composer-height is set on <html> from the composer's real height (ResizeObserver); 9rem until measured.
+   --composer-max only caps the textarea. */
+.con-page-chat { padding-bottom: calc(var(--composer-height, 9rem) + var(--space-5) + env(safe-area-inset-bottom)); }
 .con-head-chat h1 { font-size: var(--text-title2); line-height: var(--lh-title2); }
 .con-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 .con-msg { max-width: 85%; border-radius: var(--radius-l); padding: var(--space-3) var(--space-4); border: 1px solid transparent; }
-.con-msg-user { align-self: flex-end; background: var(--color-accent); color: var(--color-on-accent); border-bottom-right-radius: 6px; }
-.con-msg-agent { align-self: flex-start; background: var(--color-surface-raised); color: var(--color-text); border-bottom-left-radius: 6px; }
+.con-msg-user { align-self: flex-end; background: var(--color-accent); color: var(--color-on-accent); border-bottom-right-radius: calc(var(--radius-s) - 2px); }
+.con-msg-agent { align-self: flex-start; background: var(--color-surface-raised); color: var(--color-text); border-bottom-left-radius: calc(var(--radius-s) - 2px); }
 .con-msg-error { border-left: 2px solid var(--color-danger); }
 .con-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }
 .con-msg-streaming .con-text::after { content: "▍"; animation: con-blink 1s steps(1) infinite; }
@@ -107,7 +113,7 @@
   align-items: end; padding: var(--space-2); border-radius: var(--radius-l); background: var(--glass-regular-bg);
   backdrop-filter: var(--glass-regular-filter); -webkit-backdrop-filter: var(--glass-regular-filter);
   box-shadow: var(--glass-edge), var(--glass-border), var(--glass-shadow); border: 1px solid transparent; }
-.con-textarea { min-height: 48px; max-height: var(--composer-max, 9rem); resize: none; field-sizing: content; padding: var(--space-3); border-radius: var(--radius-m);
+.con-textarea { width: 100%; min-width: 0; min-height: 48px; max-height: var(--composer-max, 9rem); resize: none; field-sizing: content; padding: var(--space-3); border-radius: var(--radius-m);
   border: 1px solid var(--color-border-strong); background: var(--color-surface-raised); color: var(--color-text); font: inherit; font-size: 1rem; }
 .con-textarea:disabled { cursor: not-allowed; }
 .con-send { width: var(--target-min); height: var(--target-min); border-radius: 50%; border: 1px solid transparent; display: grid; place-items: center;
@@ -118,8 +124,8 @@
 .con-counter-over { color: var(--color-danger); }
 .con-counter[hidden], .con-reason[hidden] { display: none; }
 
-/* Proposal (4.18) */
-.con-page-proposal { padding-bottom: calc(var(--actionbar-height) + var(--space-7) + env(safe-area-inset-bottom)); }
+/* Proposal (4.18). --actionbar-height is the token default until a ResizeObserver sets the bar's real height on <html>. */
+.con-page-proposal { padding-bottom: calc(var(--actionbar-height) + var(--space-5) + env(safe-area-inset-bottom)); }
 .con-prop-summary { display: flex; flex-direction: column; gap: var(--space-2); }
 .con-prop-summary p { margin: 0; }
 .con-prop-text { overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -154,7 +160,7 @@
 
 /* Action bar and sheet */
 .con-actionbar { position: fixed; z-index: 10; left: calc(var(--space-3) + env(safe-area-inset-left)); right: calc(var(--space-3) + env(safe-area-inset-right));
-  bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); max-width: 40rem; margin: 0 auto; min-height: var(--actionbar-height); padding: var(--space-2) var(--space-4);
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); max-width: 40rem; margin: 0 auto; padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-l); background: var(--glass-regular-bg); backdrop-filter: var(--glass-regular-filter); -webkit-backdrop-filter: var(--glass-regular-filter);
   box-shadow: var(--glass-edge), var(--glass-border), var(--glass-shadow); border: 1px solid transparent; }
 .con-actionbar .con-actions { margin-top: 0; }
@@ -164,7 +170,7 @@
 .con-sheet h2 { margin-bottom: var(--space-3); }
 
 html:has(.con-page-proposal) { scroll-padding-bottom: calc(var(--actionbar-height) + var(--space-4) + env(safe-area-inset-bottom)); }
-html:has(.con-page-chat) { scroll-padding-bottom: calc(var(--composer-max, 9rem) + var(--space-4) + env(safe-area-inset-bottom)); }
+html:has(.con-page-chat) { scroll-padding-bottom: calc(var(--composer-height, 9rem) + var(--space-4) + env(safe-area-inset-bottom)); }
 
 @media (prefers-reduced-motion: reduce) {
   .con-spinner { animation: none; }

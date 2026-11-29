@@ -4,13 +4,14 @@ import { accountSection } from "./account";
 import { installState, onInstallChange, promptInstall } from "../install";
 import { applyTheme, getTheme, setTheme, type Theme } from "../lib/theme";
 import { loadPrefs, savePrefs } from "../lib/prefs";
-import { bar, exportBar } from "../lib/bar";
-import { favourites, exportFavourites } from "../lib/favourites";
+import { bar, exportBar, parseBarBackup } from "../lib/bar";
+import { favourites, exportFavourites, parseFavouritesBackup } from "../lib/favourites";
 import { clearAllData } from "../lib/db";
 import { AGE_NOTICE_KEY } from "../lib/age-notice";
 import { canUseAgents } from "../lib/api";
 import { button, linkButton, openSheet, segmented } from "./components";
-import { downloadJson } from "./files";
+import { downloadJson, pickTextFile } from "./files";
+import { showToast } from "./toast";
 import { openWelcome } from "./welcome";
 import { THEME_KEY } from "../lib/theme";
 import { COPY } from "./copy";
@@ -57,9 +58,27 @@ export const settingsView: View = (ctx) => {
           bar.reset(); favourites.reset(); applyTheme("system");
           close();
           status.textContent = COPY.clearDone;
+          showToast({ kind: "success", text: COPY.clearDone });
         });
       })));
     }, { returnFocus: clear });
+  });
+  // Import takes our combined backup, or a bar-only / favourites-only file. A bad file changes nothing.
+  const importData = button("Import my data", "btn btn-secondary", undefined, () => {
+    void pickTextFile().then(async (text) => {
+      if (text === null) return;
+      let json: unknown = null;
+      try { json = JSON.parse(text); } catch { /* handled below */ }
+      const root = (json ?? {}) as { bar?: unknown; favourites?: unknown };
+      const names = parseBarBackup(JSON.stringify(root.bar ?? json));
+      const favs = parseFavouritesBackup(JSON.stringify(root.favourites ?? json));
+      if (!names && !favs) { announce(COPY.importBad); showToast({ kind: "error", text: COPY.importBad }); return; }
+      await Promise.all([bar.load(), favourites.load()]);
+      for (const n of names ?? []) await bar.add(n);
+      for (const f of favs ?? []) if (!favourites.has(f.id)) await favourites.put({ id: f.id, savedAt: f.savedAt, recipe: null });
+      announce(COPY.importDone);
+      showToast({ kind: "success", text: COPY.importDone });
+    });
   });
   const agents = h("section", { class: "card", id: "agents-row", hidden: true }, h("h2", {}, "Agents"), h("p", {}, "Chat with the team that builds this app."), linkButton("Open Agents", "/console", "btn btn-secondary"));
 
@@ -88,7 +107,7 @@ export const settingsView: View = (ctx) => {
     h("section", { class: "card", "aria-labelledby": "data-title" }, h("h2", { id: "data-title" }, "Your data"),
       h("div", { class: "actions" },
         button("Export my data", "btn btn-secondary", undefined, () => { void favourites.load().then(() => bar.load()).then(() => downloadJson("pocket-bartender-data.json", { app: "pocket-bartender", bar: exportBar(bar.items()), favourites: exportFavourites(favourites.list()) })); }),
-        clear)),
+        importData, clear)),
     h("section", { class: "card", "aria-labelledby": "about-title" }, h("h2", { id: "about-title" }, "About"),
       h("ul", { class: "link-list" },
         h("li", {}, h("a", { href: "/how-it-works" }, "How it works")), h("li", {}, h("a", { href: "/resources" }, "Resources"))),

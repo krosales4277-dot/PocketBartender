@@ -9,6 +9,8 @@ export class FakeBlobStore {
   /** Called before each conditional write lands (to inject a concurrent write). */
   beforeWrite: ((key: string) => void | Promise<void>) | null = null;
   writes: string[] = [];
+  /** Keys read through getWithMetadata / get, and "list:<prefix>" for list calls, in order. */
+  reads: string[] = [];
 
   private nextEtag(): string {
     this.n += 1;
@@ -28,6 +30,7 @@ export class FakeBlobStore {
   }
 
   async getWithMetadata(key: string): Promise<{ data: unknown; etag?: string } | null> {
+    this.reads.push(key);
     if (this.failReads) throw new Error("blobs read failed");
     const e = this.data.get(key);
     return e ? { data: structuredClone(e.value), etag: e.etag } : null;
@@ -50,6 +53,7 @@ export class FakeBlobStore {
   }
 
   async list(opts: { prefix?: string } = {}): Promise<{ blobs: { key: string; etag: string }[] }> {
+    this.reads.push(`list:${opts.prefix ?? ""}`);
     if (this.failReads) throw new Error("blobs list failed");
     return { blobs: [...this.data].filter(([k]) => !opts.prefix || k.startsWith(opts.prefix)).map(([key, e]) => ({ key, etag: e.etag })) };
   }

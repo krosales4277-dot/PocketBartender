@@ -9,6 +9,10 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Ignored paths a normal build may leave behind. Any other ignored file (for example a planted .env or a stray
+// script hidden by .gitignore) fails the build: git status alone would not show it.
+const ALLOWED_IGNORED = /(^|\/)(node_modules|dist|test-results|playwright-report|\.netlify|coverage)\/|\.tsbuildinfo$|\.log$/;
+
 const FORBIDDEN_DIRS = [".netlify/functions-internal", ".netlify/edge-functions", "netlify/edge-functions"];
 
 /** @param {string} dir @param {Record<string, string | undefined>} env @returns {{ ok: boolean, problems: string[] }} */
@@ -25,6 +29,10 @@ export function checkTree(dir, env) {
     }
     const changed = git(["status", "--porcelain=v1", "--untracked-files=all"]).split("\n").filter(Boolean).length;
     if (changed > 0) problems.push(`${changed} changed or untracked file(s)`);
+    const ignored = git(["status", "--porcelain=v1", "--ignored=matching", "--untracked-files=all"])
+      .split("\n")
+      .filter((l) => l.startsWith("!! ") && !ALLOWED_IGNORED.test(l.slice(3))).length;
+    if (ignored > 0) problems.push(`${ignored} unexpected ignored file(s)`);
   } catch {
     problems.push("git failed (failing closed)");
   }

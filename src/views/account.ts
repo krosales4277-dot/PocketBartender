@@ -36,13 +36,18 @@ export function accountSection(): HTMLElement {
 
   const signedIn = (email: string, signOut: () => Promise<void>): void => {
     const out = h("button", { type: "button", class: "btn btn-secondary" }, "Sign out");
+    // aria-disabled (not disabled) so keyboard focus stays on the button while we sign out.
     out.addEventListener("click", () => {
-      out.disabled = true;
+      if (out.getAttribute("aria-disabled") === "true") return;
+      out.setAttribute("aria-disabled", "true");
+      out.textContent = COPY.signingOut;
+      status.textContent = COPY.signingOut;
       void signOut().then(() => {
         status.textContent = "You've signed out on this device.";
         heading.focus();
       }).catch(() => {
-        out.disabled = false;
+        out.removeAttribute("aria-disabled");
+        out.textContent = "Sign out";
         status.textContent = "Something went wrong. Try again.";
       });
     });

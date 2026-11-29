@@ -9,8 +9,10 @@ import { ERROR_STATUS, errorBody, type ErrorCode } from "../../src/shared/contra
 import { authErrorResponse, requireUser, type GuardOptions } from "./_shared/auth";
 import { modelForRoute } from "./_shared/models";
 import {
-  BudgetConfigError, readDailyBudget, recordVisionTokens, reserveVisionCall, visionBudgetStore, type CounterStore,
-} from "./_shared/vision-budget";
+  BudgetError, budgetErrorResponse, budgetsStore, countUserCall, readDailyBudget, reserveTokens, settleTokens, tokensFromUsage,
+  type BudgetStore, type Reservation,
+} from "./_shared/budget";
+import { createAnthropicClient } from "./_shared/claude";
 import { ModelOutput, USER_INSTRUCTION, VISION_OUTPUT_SCHEMA, VISION_SYSTEM_PROMPT, toVisionResponse } from "./_shared/vision-prompt";
 
 export const config: Config = {
@@ -24,12 +26,15 @@ export const config: Config = {
 export const MAX_OUTPUT_TOKENS = 2_000;
 const CLAUDE_TIMEOUT_MS = 25_000; // one retry at most, so the call ends before Netlify's 60 s limit
 const BODY_OVERHEAD_CHARS = 1_000; // JSON wrapper around the base64 data
+/** Reserved before the call: image (~3,100 tokens at 1568 px) + system prompt + schema, plus the output cap. */
+export const INPUT_TOKEN_ESTIMATE = 4_000;
+export const RESERVE_TOKENS = INPUT_TOKEN_ESTIMATE + MAX_OUTPUT_TOKENS;
 
 export type MessageLike = Pick<Anthropic.Message, "content" | "stop_reason" | "usage">;
 export type VisionDeps = {
   env: Record<string, string | undefined>;
   auth: GuardOptions;
-  store: () => CounterStore;
+  store: () => BudgetStore;
   now: () => Date;
   createMessage: (params: Anthropic.MessageCreateParamsNonStreaming) => Promise<MessageLike>;
 };
@@ -37,12 +42,11 @@ export type VisionDeps = {
 const realDeps = (): VisionDeps => ({
   env: process.env,
   auth: {},
-  store: visionBudgetStore,
+  store: budgetsStore,
   now: () => new Date(),
   createMessage: (params) => {
-    const apiKey = process.env["ANTHROPIC_API_KEY"]?.trim();
-    // baseURL is pinned on purpose: an ANTHROPIC_BASE_URL in the environment must never redirect the key.
-    return new Anthropic({ apiKey: apiKey ?? "", baseURL: "https://api.anthropic.com", timeout: CLAUDE_TIMEOUT_MS, maxRetries: 1 }).messages.create(params);
+    // createAnthropicClient pins the base URL and sends the key as x-api-key only (authToken null).
+    return createAnthropicClient(process.env).messages.create(params, { timeout: CLAUDE_TIMEOUT_MS, maxRetries: 1 });
   },
 });
 
@@ -61,11 +65,6 @@ export function matchesMediaType(mediaType: VisionRequest["image"]["mediaType"],
   if (mediaType === "image/jpeg") return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
   if (mediaType === "image/png") return head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   return head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP";
-}
-
-function tokensOf(u: MessageLike["usage"]): number {
-  const n = u.input_tokens + u.output_tokens + (u.cache_creation_input_tokens ?? 0) + Math.ceil((u.cache_read_input_tokens ?? 0) / 10);
-  return Number.isFinite(n) && n > 0 ? Math.ceil(n) : 0;
 }
 
 /** Map a thrown Anthropic error to a contract response. Never shows upstream text, headers or keys. */
@@ -111,11 +110,10 @@ export function createHandler(overrides: Partial<VisionDeps> = {}) {
       console.error("vision: ANTHROPIC_API_KEY not set");
       return fail("budget_not_configured", "Photo reading isn't set up yet.", 600);
     }
-    let limit: number;
     try {
-      limit = readDailyBudget(d.env);
-    } catch (e) {
-      if (e instanceof BudgetConfigError) console.error("vision: DAILY_TOKEN_BUDGET missing or invalid");
+      readDailyBudget(d.env);
+    } catch {
+      console.error("vision: DAILY_TOKEN_BUDGET missing or invalid");
       return fail("budget_not_configured", "Photo reading isn't set up yet.", 600);
     }
 
@@ -147,15 +145,16 @@ export function createHandler(overrides: Partial<VisionDeps> = {}) {
     const { mode, image } = parsed.data;
     if (!matchesMediaType(image.mediaType, image.data)) return fail("unsupported_media_type", "That file isn't the kind of image it says it is.");
 
-    // 4. Budget: total, vision share, this user's daily calls. A store failure is a closed door, not an open one.
+    // 4. Budget: this account's daily calls, then a token reservation (total + vision share) BEFORE the call.
+    //    A store failure is a closed door, not an open one.
     const store = d.store();
     const now = d.now();
+    let reservation: Reservation;
     try {
-      const gate = await reserveVisionCall(store, sub, now, limit);
-      if (!gate.ok) {
-        return fail("budget_exceeded", gate.reason === "user_calls" ? "You've used today's photo reads. Try again tomorrow." : "Today's photo reading is used up. Try again tomorrow.", gate.retryAfterSec);
-      }
-    } catch {
+      await countUserCall(store, { kind: "vision", sub, now });
+      reservation = await reserveTokens(store, { route: "vision", tokens: RESERVE_TOKENS, now, env: d.env });
+    } catch (e) {
+      if (e instanceof BudgetError) return budgetErrorResponse(e);
       console.error("vision: budget store unavailable");
       return fail("budget_not_configured", "Photo reading isn't set up yet.", 60);
     }
@@ -177,16 +176,13 @@ export function createHandler(overrides: Partial<VisionDeps> = {}) {
         }],
       });
     } catch (e) {
+      // The reservation stays: a failed call may still have cost tokens (stricter, by design).
       console.error(`vision: claude ${e instanceof Anthropic.APIError ? `status=${e.status ?? "none"}` : e instanceof Error ? e.constructor.name : "error"}`);
       return claudeFailure(e);
     }
 
-    // 6. Record what it cost, whatever the answer was.
-    try {
-      await recordVisionTokens(store, d.now(), tokensOf(message.usage));
-    } catch {
-      console.error("vision: could not record usage");
-    }
+    // 6. Replace the reservation with what it really cost, whatever the answer was (never throws).
+    if (!(await settleTokens(store, reservation, tokensFromUsage(message.usage)))) console.error("vision: could not record usage");
 
     // 7. Stop reason first, then the structured answer.
     if (message.stop_reason === "refusal") return fail("refusal", "Claude can't read that photo. Try a different one.");

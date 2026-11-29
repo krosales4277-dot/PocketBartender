@@ -6,11 +6,15 @@ import { readApiError } from "../../shared/contracts/errors";
 import { apiFetch } from "../../lib/supabase";
 import type { z } from "zod";
 
-/** Header the server sets when CONSOLE_ENABLED isn't "true" (staged release kill switch). */
+/**
+ * Header the server sets on the "switched off" response: "disabled" when CONSOLE_ENABLED isn't "true", and
+ * "approve-disabled" when only CONSOLE_APPROVE_ENABLED is off (Approve route; review and Reject still work).
+ */
 export const CONSOLE_STATE_HEADER = "x-pb-console-state";
 
 export type Failure =
   | { kind: "disabled" }
+  | { kind: "approve_disabled" }
   | { kind: "offline" }
   | { kind: "signed_out" }
   | { kind: "reauth" }
@@ -26,7 +30,9 @@ export type Result<T> = { ok: true; data: T } | { ok: false; failure: Failure };
 
 /** Classify a non-2xx response (body not yet read). */
 export async function failureOf(res: Response): Promise<Failure> {
-  if (res.headers.get(CONSOLE_STATE_HEADER) === "disabled") return { kind: "disabled" };
+  const state = res.headers.get(CONSOLE_STATE_HEADER);
+  if (state === "disabled") return { kind: "disabled" };
+  if (state === "approve-disabled") return { kind: "approve_disabled" };
   const err = readApiError(await res.json().catch(() => null));
   const code = err?.code ?? "";
   const retry = Number(res.headers.get("retry-after"));

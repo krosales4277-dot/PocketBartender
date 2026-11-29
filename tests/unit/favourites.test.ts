@@ -17,10 +17,13 @@ describe("favourites", () => {
     expect(inWindow(list, 30, NOW).map((f) => f.id)).toEqual(["1", "2"]);
   });
   it("filters by alcohol kind", () => {
-    const list = [fav("1", 1), fav("2", 1, "Non alcoholic"), fav("3", 1, "Optional alcohol")];
-    expect(byFilter(list, "alcoholic").map((f) => f.id)).toEqual(["1"]);
+    const unknown: Favourite = { id: "4", savedAt: NOW - DAY_MS, recipe: recipe("4", null) };
+    const unresolved: Favourite = { id: "5", savedAt: NOW - DAY_MS, recipe: null };
+    const list = [fav("1", 1), fav("2", 1, "Non alcoholic"), fav("3", 1, "Optional alcohol"), unknown, unresolved];
+    // Alcoholic = everything not strictly non-alcoholic (Alcohol optional and unknown included); Non-alcoholic is strict.
+    expect(byFilter(list, "alcoholic").map((f) => f.id)).toEqual(["1", "3", "4"]);
     expect(byFilter(list, "non-alcoholic").map((f) => f.id)).toEqual(["2"]);
-    expect(byFilter(list, "all")).toHaveLength(3);
+    expect(byFilter(list, "all")).toHaveLength(5);
   });
   it("exports only ids and timestamps and imports them back", () => {
     const out = exportFavourites([fav("7", 1)]);

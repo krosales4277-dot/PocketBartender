@@ -7,7 +7,7 @@ import type { PageCtx } from "./agents-page";
 import { setChatDraft } from "./chat-page";
 import { COPY } from "./copy";
 import { countChanges, diffLines, toHunks, visible, type DiffRow } from "./diff";
-import { button, failureCard, ic, navigate, requestSignIn, statusCard, statusChip } from "./ui";
+import { button, failureCard, ic, navigate, requestSignIn, statusCard, statusChip, trackHeight } from "./ui";
 
 type Proposal = ProposalResponse["proposal"];
 const COLLAPSE_AFTER = 200;
@@ -17,10 +17,10 @@ const nextId = (p: string) => `${p}-${++uid}`;
 
 export async function renderProposal(ctx: PageCtx, id: string): Promise<void> {
   const { root, signal } = ctx;
-  const back = h("a", { href: "/console", class: "con-btn con-btn-text con-back" }, ic("back"), COPY.backToAgents);
+  // No in-page "Back to agents": the app shell's header Back covers it (Wren M2).
   const title = h("h1", { tabindex: "-1" }, COPY.proposal.title);
   const body = h("div", { class: "con-body" }, statusCard({ variant: "checking", title: COPY.checking }));
-  root.replaceChildren(h("header", { class: "con-head" }, back, title), body);
+  root.replaceChildren(h("header", { class: "con-head" }, title), body);
   root.classList.add("con-page-proposal");
   title.focus();
 
@@ -32,14 +32,14 @@ export async function renderProposal(ctx: PageCtx, id: string): Promise<void> {
     } else body.replaceChildren(failureCard(r.failure, ctx.rerender, ctx.signIn));
     return;
   }
-  showProposal(ctx, body, r.data.proposal);
+  showProposal(ctx, body, r.data.proposal, title);
 }
 
 function rowsFor(f: ProposalFile): DiffRow[] {
   return diffLines(f.baseContent, f.content);
 }
 
-function showProposal(ctx: PageCtx, body: HTMLElement, p: Proposal): void {
+function showProposal(ctx: PageCtx, body: HTMLElement, p: Proposal, heading: HTMLElement): void {
   const { signal } = ctx;
   const diffs = p.files.map((f) => ({ f, rows: rowsFor(f), id: nextId("con-diff") }));
   const decidable = p.status === "pending" || p.status === "error";
@@ -77,10 +77,11 @@ function showProposal(ctx: PageCtx, body: HTMLElement, p: Proposal): void {
 
   // 5. Action bar / outcome
   const outcome = h("div", { class: "con-outcome" });
-  const bar = actionBar(ctx, p, decidable, blockers, outcome, chipHolder);
+  const bar = actionBar(ctx, p, decidable, blockers, outcome, chipHolder, heading);
 
   body.replaceChildren(summary, h("h2", { class: "con-section-title" }, "Files"), fileList,
     h("h2", { class: "con-section-title" }, "Checks"), checks, ...diffSections, outcome, ...(bar ? [bar] : []));
+  if (bar) trackHeight(bar, "--actionbar-height", signal); // padding + scroll-padding follow the real height (Wren M1)
   if (!decidable) outcome.append(decidedCard(p));
 }
 
@@ -160,7 +161,14 @@ function confirmSheet(opener: HTMLElement, title: string, bodyText: string, conf
   });
 }
 
-function actionBar(ctx: PageCtx, p: Proposal, decidable: boolean, blockers: readonly string[], outcome: HTMLElement, chipHolder: HTMLElement): HTMLElement | null {
+/** aria-disabled (not `disabled`) keeps the button focusable and its reason readable (Wren L2). */
+function setOff(b: HTMLButtonElement, off: boolean): void {
+  if (off) b.setAttribute("aria-disabled", "true");
+  else b.removeAttribute("aria-disabled");
+}
+const isOff = (b: HTMLButtonElement) => b.getAttribute("aria-disabled") === "true";
+
+function actionBar(ctx: PageCtx, p: Proposal, decidable: boolean, blockers: readonly string[], outcome: HTMLElement, chipHolder: HTMLElement, heading: HTMLElement): HTMLElement | null {
   if (!decidable) return null;
   const { signal } = ctx;
   const reasonId = nextId("con-bar-reason");
@@ -168,14 +176,22 @@ function actionBar(ctx: PageCtx, p: Proposal, decidable: boolean, blockers: read
   const approve = button(COPY.proposal.approve, "primary", () => void onApprove(), { "aria-describedby": reasonId });
   const reject = button(COPY.proposal.reject, "secondary", () => void onReject());
   const bar = h("div", { class: "con-actionbar", role: "group", "aria-label": "Decision" }, reason, h("div", { class: "con-actions" }, approve, reject));
+  /** A request is in flight: both buttons ignore activation. */
+  let busy = false;
+  /** The server said CONSOLE_APPROVE_ENABLED is off: review and Reject still work. */
+  let approveSwitchedOff = false;
+  // The sign-in sheet hands focus back to the proposal heading, never to a busy button (Wren L2).
+  const returnFocus = () => (heading.isConnected ? heading : null);
 
   const update = () => {
     const offline = navigator.onLine === false;
-    const why = blockers.length ? COPY.proposal.blocked(visible(blockers[0] ?? "")) : offline ? COPY.proposal.offline : "";
-    approve.disabled = why !== "";
-    reject.disabled = offline;
+    const why = blockers.length
+      ? COPY.proposal.blocked(visible(blockers[0] ?? ""))
+      : approveSwitchedOff ? COPY.approve.disabled : offline ? COPY.proposal.offline : "";
+    setOff(approve, busy || why !== "");
+    setOff(reject, busy || offline);
     reason.hidden = why === "";
-    reason.replaceChildren(...(why ? [ic("alert"), why] : []));
+    reason.replaceChildren(...(why ? [ic(approveSwitchedOff && !blockers.length ? "info" : "alert"), why] : []));
   };
   window.addEventListener("online", update, { signal });
   window.addEventListener("offline", update, { signal });
@@ -188,13 +204,15 @@ function actionBar(ctx: PageCtx, p: Proposal, decidable: boolean, blockers: read
   };
 
   async function onApprove(): Promise<void> {
+    if (isOff(approve)) return;
     if (!(await confirmSheet(approve, COPY.approve.title, COPY.approve.body(p.files.length), COPY.approve.confirm, false))) return;
-    approve.disabled = true;
-    reject.disabled = true;
+    busy = true;
+    update();
     approve.setAttribute("aria-busy", "true");
     approve.textContent = COPY.approve.working;
     chipHolder.replaceChildren(statusChip("approving"));
     const result = await approveOnce(false);
+    busy = false;
     approve.removeAttribute("aria-busy");
     approve.textContent = COPY.proposal.approve;
     if (result === "done") bar.remove();
@@ -218,7 +236,7 @@ function actionBar(ctx: PageCtx, p: Proposal, decidable: boolean, blockers: read
     const f: Failure = r.failure;
     if ((f.kind === "reauth" || f.kind === "signed_out") && !retried) {
       // "Confirm it's you": a fresh sign-in, then Approve runs again automatically, once.
-      const ok = await requestSignIn(f.kind === "reauth" ? "reauth" : "expired", () => approve);
+      const ok = await requestSignIn(f.kind === "reauth" ? "reauth" : "expired", returnFocus);
       if (ok) return approveOnce(true);
       show(statusCard({ variant: "info", title: COPY.approve.cancelled }));
       return "again";
@@ -255,6 +273,12 @@ function actionBar(ctx: PageCtx, p: Proposal, decidable: boolean, blockers: read
       show(statusCard({ variant: "clock", title: COPY.rateLimited }));
       return "again";
     }
+    if (f.kind === "approve_disabled") {
+      // Second server switch is off (Vera C-1b): nothing was read or changed; Reject still works.
+      approveSwitchedOff = true;
+      show(statusCard({ variant: "cog", title: COPY.approve.disabled }));
+      return "again";
+    }
     if (f.kind === "forbidden" || f.kind === "disabled" || f.kind === "not_configured") {
       show(failureCard(f, ctx.rerender, ctx.signIn));
       return "done";
@@ -266,17 +290,22 @@ function actionBar(ctx: PageCtx, p: Proposal, decidable: boolean, blockers: read
   }
 
   async function onApproveDirect(): Promise<void> {
-    approve.disabled = true;
+    if (isOff(approve)) return;
+    busy = true;
+    update();
     const result = await approveOnce(false);
+    busy = false;
     if (result === "done") bar.remove();
     else update();
   }
 
   async function onReject(): Promise<void> {
+    if (isOff(reject)) return;
     if (!(await confirmSheet(reject, COPY.proposal.rejectTitle, COPY.proposal.rejectBody, COPY.proposal.reject, true))) return;
-    reject.disabled = true;
-    approve.disabled = true;
+    busy = true;
+    update();
     const r = await postJson(`/api/console/proposals/${encodeURIComponent(p.id)}/reject`, {}, DecisionResponse);
+    busy = false;
     if (r.ok) {
       bar.remove();
       show(statusCard({ variant: "info", title: COPY.approve.rejected }), "rejected");
@@ -286,7 +315,7 @@ function actionBar(ctx: PageCtx, p: Proposal, decidable: boolean, blockers: read
       ctx.rerender();
       return;
     }
-    if (r.failure.kind === "signed_out" && (await requestSignIn("expired", () => reject))) {
+    if (r.failure.kind === "signed_out" && (await requestSignIn("expired", returnFocus))) {
       update();
       return onReject();
     }

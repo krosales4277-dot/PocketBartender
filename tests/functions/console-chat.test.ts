@@ -206,6 +206,32 @@ describe("console-chat stream", () => {
     expect(ev.at(-1)).toMatchObject({ error: { code: "upstream_busy" } });
   });
 
+  it("keeps the full reservation in claude-tokens after message_start usage and then a mid-stream error", async () => {
+    const { deps } = setup([{ midStreamError: "overloaded_error", textBefore: "Partial answ" }]);
+    await events(await handle(post(hello, admin().token), deps));
+    const day = dayOf(new Date());
+    const key = blobKeys.claudeTokens(day);
+    // One write = the reservation; no settle write brought it down to message_start's 101 tokens.
+    expect(budgets.writes.filter((k) => k === key)).toHaveLength(1);
+    expect(budgets.peek<{ used: number }>(key)?.used).toBeGreaterThanOrEqual(8000);
+  });
+
+  it("keeps the full reservation in claude-tokens when the deadline cuts the stream", async () => {
+    const { deps } = setup([{ hang: true, textBefore: "Working" }]);
+    let first = true;
+    const t0 = Date.now();
+    const now = () => {
+      if (first) { first = false; return t0; }
+      return t0 + 49_800 + (Date.now() - t0);
+    };
+    const ev = await events(await handle(post(hello, admin().token), { ...deps, now }));
+    expect(ev.at(-1)).toEqual({ type: "continue" });
+    const day = dayOf(new Date());
+    const key = blobKeys.claudeTokens(day);
+    expect(budgets.writes.filter((k) => k === key)).toHaveLength(1);
+    expect(budgets.peek<{ used: number }>(key)?.used).toBeGreaterThanOrEqual(8000);
+  });
+
   it("sends continue when the soft deadline passes", async () => {
     const { deps } = setup([{ hang: true, textBefore: "Working" }]);
     // The first clock read is the request start; afterwards the clock reads 49.8 s later, so ~200 ms remain.

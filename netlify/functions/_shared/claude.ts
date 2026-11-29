@@ -307,8 +307,8 @@ export type TurnOutcome =
 
 /**
  * Run one streamed model turn. Text deltas go to `onText`; aborts at `deadline` (epoch ms) or on `signal`.
- * Returns the final message (check it with checkStopReason) or a timeout / mapped error, with any partial
- * usage so the caller can count it.
+ * Returns the final message (check it with checkStopReason) or a timeout / mapped error. Partial usage on a
+ * timeout or error is informational only: the chat loop keeps the full reservation in those cases (Vera T-1).
  */
 export async function streamTurn(
   client: Anthropic,
@@ -387,7 +387,9 @@ export async function runChatLoop(d: ChatLoopDeps): Promise<void> {
       ...(d.signal ? { signal: d.signal } : {}),
       now,
     });
-    await reservation.settle(outcome.kind === "message" ? outcome.message.usage : outcome.usage);
+    // Only a finished message settles to its real usage. On a timeout or error the partial usage (often just
+    // message_start's) undercounts what was billed, so keep the full reservation (Vera T-1).
+    await reservation.settle(outcome.kind === "message" ? outcome.message.usage : undefined);
 
     if (outcome.kind === "timeout") return d.emit(d.signal?.aborted ? { type: "done" } : { type: "continue" });
     if (outcome.kind === "error") {

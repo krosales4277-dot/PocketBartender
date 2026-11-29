@@ -109,6 +109,25 @@ export function scoreBadge(display: number): HTMLElement {
     h("span", { class: "visually-hidden" }, COPY.scoreSr(display, BAND_LABEL[band])));
 }
 
+/** The band as a word, so the score never relies on the ring colour. aria-hidden: scoreBadge already reads "Score N out of 100, Great match". */
+export function bandChip(display: number, long = false): HTMLElement {
+  const band = scoreBand(display);
+  return h("span", { class: `band-chip band-${band}`, "aria-hidden": "true" }, long ? `${display}, ${BAND_LABEL[band]} match` : BAND_LABEL[band]);
+}
+
+/** TheCocktailDB credit (K4): the text from COPY.attribution with the name as a link to `url`. */
+export function attributionLine(url = "https://www.thecocktaildb.com/"): HTMLElement {
+  const name = "TheCocktailDB";
+  const lead = COPY.attribution.endsWith(name) ? COPY.attribution.slice(0, -name.length) : `${COPY.attribution} `;
+  const a = externalLink(name, url, COPY.opensBrowser, "hidden", false);
+  return h("p", { class: "attribution" }, lead, a);
+}
+
+/** Without a scored bar nothing is "missing", so coverage reasons are left out (they would read as "you have 0 of N"). */
+export function visibleReasons(list: readonly Reason[], scored: boolean): Reason[] {
+  return scored ? [...list] : list.filter((r) => r.key !== "allHave" && r.key !== "missingOne" && r.key !== "missingFew" && r.key !== "substitution");
+}
+
 // ---- drink card ---------------------------------------------------------------------------------
 export interface CardContext {
   /** Names in My bar (empty: no score). */
@@ -148,7 +167,10 @@ export function favouriteButton(recipe: Recipe, cls = "icon-btn fav-btn"): HTMLB
     void favourites.toggle(recipe).then((on) => {
       paint();
       if (on) announce(`Saved ${recipe.name} to favourites`);
-      else showToast({ kind: "info", text: COPY.favRemoved(recipe.name), action: { label: "Undo", icon: "undo", run: () => { void favourites.add(recipe); } }, minMs: 15000 });
+      else {
+        announce(COPY.favRemoved(recipe.name));
+        showToast({ kind: "info", text: COPY.favRemoved(recipe.name), action: { label: "Undo", icon: "undo", run: () => { void favourites.add(recipe); } }, minMs: 15000 });
+      }
     });
   });
   // Cards are rebuilt often: drop this listener lazily once the button has left the page.
@@ -158,7 +180,7 @@ export function favouriteButton(recipe: Recipe, cls = "icon-btn fav-btn"): HTMLB
 
 export function photo(recipe: Recipe, cls: string, size: "small" | "medium" = "small"): HTMLElement {
   if (!recipe.image) return h("div", { class: `${cls} photo-tile` }, svgIcon("glass", "l"));
-  const img = h("img", { class: cls, src: `${recipe.image}/${size}`, alt: recipe.name, loading: "lazy", width: size === "small" ? "200" : "350", height: size === "small" ? "200" : "350" });
+  const img = h("img", { class: cls, src: `${recipe.image}/${size}`, alt: recipe.name, loading: "lazy", crossorigin: "anonymous", width: size === "small" ? "200" : "350", height: size === "small" ? "200" : "350" });
   img.addEventListener("error", () => img.replaceWith(h("div", { class: `${cls} photo-tile`, role: "img", "aria-label": recipe.name }, svgIcon("glass", "l"))), { once: true });
   return img;
 }
@@ -166,7 +188,7 @@ export function photo(recipe: Recipe, cls: string, size: "small" | "medium" = "s
 /** Full card (Home picks, Results) or compact card (favourites). */
 export function drinkCard(recipe: Recipe, ctx: CardContext, variant: "full" | "compact" = "full", extra?: HTMLElement): HTMLElement {
   const m = ctx.match;
-  const rs: Reason[] = reasons(toDrinkRecord(recipe), ctx.bar, { staples: ctx.staples, ...(ctx.source ? { source: ctx.source } : {}) });
+  const rs: Reason[] = visibleReasons(reasons(toDrinkRecord(recipe), ctx.bar, { staples: ctx.staples, ...(ctx.source ? { source: ctx.source } : {}) }), m?.scored === true);
   const nameLink = h("a", { href: `/drink/${encodeURIComponent(recipe.id)}`, class: "card-name" }, recipe.name);
   const label = alcoholBadge(recipe.alcoholic);
   const kind = alcoholLabel(recipe.alcoholic).kind;
@@ -176,7 +198,7 @@ export function drinkCard(recipe: Recipe, ctx: CardContext, variant: "full" | "c
   const heart = favouriteButton(recipe, variant === "full" ? "icon-btn fav-btn on-photo" : "icon-btn fav-btn");
 
   const meta: HTMLElement[] = [];
-  if (m?.scored) meta.push(scoreBadge(m.display));
+  if (m?.scored) meta.push(scoreBadge(m.display), bandChip(m.display));
   meta.push(label);
 
   if (variant === "compact") {

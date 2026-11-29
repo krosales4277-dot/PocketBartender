@@ -3,6 +3,7 @@
 import { h, icon } from "../../lib/dom";
 import { getSession, isAuthConfigured } from "../../lib/supabase";
 import type { ProposalStatus } from "../../shared/contracts/console";
+import { OPEN_SIGN_IN_EVENT, type OpenSignInDetail } from "../../shared/contracts/mount";
 import type { Failure } from "./api";
 import { COPY } from "./copy";
 
@@ -63,13 +64,8 @@ export function statusChip(status: ProposalStatus): HTMLElement {
 }
 
 // ---------- sign-in hand-off ----------
-/**
- * The event the app shell handles to open the sign-in sheet. `detail.done(signedIn)` must be called when the
- * sheet closes. The shell calls `preventDefault()` to say it handled the event. Reason "agents" = the normal
- * sign-in prompt (auth.reason.agents); "reauth" = "Confirm it's you" before Approve (email read-only).
- */
-export const OPEN_SIGN_IN_EVENT = "pb:open-sign-in";
-export type OpenSignInDetail = { reason: "agents" | "reauth" | "expired"; returnFocus: () => HTMLElement | null; done: (signedIn: boolean) => void };
+// The event and its detail are the shared contract in src/shared/contracts/mount.ts (OPEN_SIGN_IN_EVENT).
+// The shell calls preventDefault() to say it handled it and done(signedIn) when the sheet closes.
 
 /** Ask the shell for the sign-in sheet; resolves true when the person signed in. */
 export function requestSignIn(reason: OpenSignInDetail["reason"], returnFocus: () => HTMLElement | null): Promise<boolean> {
@@ -113,6 +109,8 @@ export function failureCard(f: Failure, retry: () => void, signIn: () => void): 
   switch (f.kind) {
     case "disabled":
       return statusCard({ variant: "cog", title: COPY.disabled });
+    case "approve_disabled":
+      return statusCard({ variant: "cog", title: COPY.approve.disabled });
     case "not_configured":
       return statusCard({ variant: "cog", title: COPY.notConfigured });
     case "signed_out":
@@ -131,6 +129,30 @@ export function failureCard(f: Failure, retry: () => void, signIn: () => void): 
     default:
       return statusCard({ variant: "error", title: COPY.checkFailed, actions: [button(COPY.tryAgain, "secondary", retry)], alert: true });
   }
+}
+
+/**
+ * Keep a CSS custom property on <html> equal to `el`'s rendered height (border box, px), so page padding and
+ * scroll-padding clear a fixed bar of any height (text zoom, wrapped reason lines). Removed again when the
+ * element leaves the page or `signal` aborts, so the token default applies elsewhere.
+ */
+export function trackHeight(el: HTMLElement, prop: "--actionbar-height" | "--composer-height", signal: AbortSignal): void {
+  if (typeof ResizeObserver === "undefined" || signal.aborted) return;
+  const rootStyle = document.documentElement.style;
+  const ro = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const box = entry.borderBoxSize?.[0];
+      const height = box ? box.blockSize : el.getBoundingClientRect().height;
+      // A removed bar (e.g. after Approve) reports 0: fall back to the token default.
+      if (el.isConnected && height > 0) rootStyle.setProperty(prop, `${Math.ceil(height)}px`);
+      else rootStyle.removeProperty(prop);
+    }
+  });
+  ro.observe(el);
+  signal.addEventListener("abort", () => {
+    ro.disconnect();
+    rootStyle.removeProperty(prop);
+  }, { once: true });
 }
 
 export function focusHeading(root: HTMLElement): void {

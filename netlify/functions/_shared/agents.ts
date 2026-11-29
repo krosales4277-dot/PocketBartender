@@ -352,16 +352,27 @@ export function consoleEnabled(env: Record<string, string | undefined> = process
   return env.CONSOLE_ENABLED === "true";
 }
 
-export function consoleDisabledResponse(): Response {
+/**
+ * Second switch (Vera C-1b): Approve commits only when CONSOLE_APPROVE_ENABLED is exactly "true". Checked first
+ * in the approve route (after consoleEnabled), before auth, Blobs or GitHub. Chat, proposals and Reject still work.
+ */
+export function approveEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.CONSOLE_APPROVE_ENABLED === "true";
+}
+
+export type ConsoleDisabledState = "disabled" | "approve-disabled";
+
+export function consoleDisabledResponse(state: ConsoleDisabledState = "disabled"): Response {
+  const message = state === "approve-disabled" ? "Approve isn't switched on yet." : "The Agents page isn't switched on yet.";
   return new Response(
-    JSON.stringify({ error: { code: "upstream_unavailable", message: "The Agents page isn't switched on yet." } }),
+    JSON.stringify({ error: { code: "upstream_unavailable", message } }),
     {
       status: 502,
       headers: {
         "content-type": "application/json; charset=utf-8",
         "cache-control": "no-store",
         "x-content-type-options": "nosniff",
-        [CONSOLE_STATE_HEADER]: "disabled",
+        [CONSOLE_STATE_HEADER]: state,
       },
     },
   );

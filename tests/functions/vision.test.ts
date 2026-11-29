@@ -2,10 +2,10 @@
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
-import { createHandler, matchesMediaType, MAX_OUTPUT_TOKENS, type MessageLike } from "../../netlify/functions/vision.mts";
+import { createHandler, matchesMediaType, MAX_OUTPUT_TOKENS, RESERVE_TOKENS, type MessageLike } from "../../netlify/functions/vision.mts";
 import { resetJwksCache } from "../../netlify/functions/_shared/auth";
-import { VISION_CALLS_PER_USER_PER_DAY, type CounterStore } from "../../netlify/functions/_shared/vision-budget";
-import { normaliseIngredientName } from "../../netlify/functions/_shared/vision-prompt";
+import { USER_DAILY_LIMITS, type BudgetStore } from "../../netlify/functions/_shared/budget";
+import { MIN_CONFIDENCE, PRESELECT_CONFIDENCE, VISION_SYSTEM_PROMPT, normaliseIngredientName, toVisionResponse } from "../../netlify/functions/_shared/vision-prompt";
 import { ApiError } from "../../src/shared/contracts/errors";
 import { MAX_IMAGE_BASE64_CHARS, VisionResponse } from "../../src/shared/contracts/vision";
 import { blobKeys } from "../../src/shared/contracts/blobs";
@@ -33,7 +33,7 @@ const authFetch = (profiles: Map<string, string>): typeof fetch => async (input)
   return new Response("{}", { status: 404 });
 };
 
-function counterStore(): CounterStore & { data: Map<string, { used: number; day: string }>; failing: boolean } {
+function counterStore(): BudgetStore & { data: Map<string, { used: number; day: string }>; failing: boolean } {
   const data = new Map<string, { used: number; day: string }>();
   const st = {
     data, failing: false,
@@ -196,10 +196,55 @@ describe("budget", () => {
     expect(create).not.toHaveBeenCalled();
   });
   it("429 after one account's daily calls are used", async () => {
-    store.data.set(blobKeys.visionCalls(SB, DAY), { used: VISION_CALLS_PER_USER_PER_DAY, day: DAY });
+    store.data.set(blobKeys.visionCalls(SB, DAY), { used: USER_DAILY_LIMITS.vision, day: DAY });
     const r = await post(handler(), reqBody());
     expect(r.status).toBe(429);
     expect(create).not.toHaveBeenCalled();
+  });
+  it("one token under the reservation is a 429 and Claude is never called", async () => {
+    store.data.set(blobKeys.claudeTokens(DAY), { used: 100_000 - RESERVE_TOKENS + 1, day: DAY });
+    const r = await post(handler(), reqBody());
+    expect(r.status).toBe(429);
+    expect(await code(r)).toBe("budget_exceeded");
+    expect(create).not.toHaveBeenCalled();
+  });
+  it("exactly the reservation left is allowed", async () => {
+    store.data.set(blobKeys.claudeTokens(DAY), { used: 100_000 - RESERVE_TOKENS, day: DAY });
+    expect((await post(handler(), reqBody())).status).toBe(200);
+  });
+  it("reserves BEFORE the call (counters already hold the reservation while Claude runs)", async () => {
+    let during = 0;
+    create.mockImplementationOnce(async () => { during = store.data.get(blobKeys.claudeTokens(DAY))?.used ?? 0; return msg(GOOD); });
+    await post(handler(), reqBody());
+    expect(during).toBe(RESERVE_TOKENS);
+  });
+  it("when Claude throws, the counters keep the reservation", async () => {
+    const Anth = (await import("@anthropic-ai/sdk")).default;
+    create.mockRejectedValueOnce(new Anth.InternalServerError(500, { error: { message: "x" } }, "x", new Headers()));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await post(handler(), reqBody());
+    expect(r.status).toBe(503);
+    expect(store.data.get(blobKeys.claudeTokens(DAY))?.used).toBe(RESERVE_TOKENS);
+    expect(store.data.get(blobKeys.visionTokens(DAY))?.used).toBe(RESERVE_TOKENS);
+    vi.restoreAllMocks();
+  });
+  it("two concurrent calls with room for one make exactly one Claude call", async () => {
+    store.data.set(blobKeys.visionTokens(DAY), { used: 70_000 - RESERVE_TOKENS - 500, day: DAY });
+    const h = handler();
+    const rs = await Promise.all([post(h, reqBody()), post(h, reqBody())]);
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 429]);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+  it("the 30th call of the day works and the 31st is a 429 for that account only", async () => {
+    expect(USER_DAILY_LIMITS.vision).toBe(30);
+    store.data.set(blobKeys.visionCalls(SB, DAY), { used: 29, day: DAY });
+    expect((await post(handler(), reqBody())).status).toBe(200);
+    const r = await post(handler(), reqBody());
+    expect(r.status).toBe(429);
+    expect(create).toHaveBeenCalledTimes(1);
+    const other = "00000000-0000-4000-8000-000000000002";
+    profiles.set(other, "user");
+    expect((await post(handler(), reqBody(), { token: mint(other) })).status).toBe(200);
   });
   it("a corrupt counter counts as full", async () => {
     store.data.set(blobKeys.claudeTokens(DAY), { used: 1, day: "2020-01-01" });
@@ -230,6 +275,7 @@ describe("success", () => {
     expect(store.data.get(blobKeys.claudeTokens(DAY))?.used).toBe(1700);
     expect(store.data.get(blobKeys.visionTokens(DAY))?.used).toBe(1700);
     expect(store.data.get(blobKeys.visionCalls(SB, DAY))?.used).toBe(1);
+    expect(p.max_tokens).toBeLessThan(RESERVE_TOKENS);
     // nothing stored or logged contains the photo or the token
     expect(JSON.stringify([...store.data])).not.toContain(jpeg.slice(0, 40));
     expect(JSON.stringify(log.mock.calls)).not.toContain(jpeg.slice(0, 40));
@@ -239,6 +285,20 @@ describe("success", () => {
     create.mockResolvedValueOnce(msg({ readable: true, items: [], dish: { name: "Fish tacos", flavours: ["Citrus", "citrus", " Spicy ", ""] } }));
     const b = VisionResponse.parse(await (await post(handler(), reqBody({ mode: "food" }))).json());
     expect(b).toMatchObject({ mode: "food", items: [], dish: { name: "Fish tacos", flavours: ["citrus", "spicy"] } });
+  });
+  it("rejects containers, glassware and signage (whole-word deny list) and keeps real ingredients", () => {
+    for (const n of ["empty bottle", "wine glass", "Corkscrew", "cutting board", "paper bag", "ice bucket", "menu", "the logo"]) expect(normaliseIngredientName(n)).toBeNull();
+    for (const n of ["whisky", "limes", "cherries", "club soda", "table salt"]) expect(normaliseIngredientName(n)).not.toBeNull();
+  });
+  it("drops items under 0.3 and leaves the app to preselect those at 0.5 or more", () => {
+    expect([MIN_CONFIDENCE, PRESELECT_CONFIDENCE]).toEqual([0.3, 0.5]);
+    const r = toVisionResponse({ readable: true, dish: null, items: [
+      { name: "gin", seen: null, confidence: 0.29 }, { name: "vodka", seen: null, confidence: 0.3 }, { name: "rum", seen: null, confidence: 0.5 },
+    ] }, "bar");
+    expect(r.items.map((i) => i.name)).toEqual(["rum", "vodka"]);
+  });
+  it("the prompt tells Claude to give empty-looking bottles a low confidence", () => {
+    expect(VISION_SYSTEM_PROMPT).toContain("If a bottle looks empty or you can only see the shape, give it a low confidence.");
   });
   it("normaliseIngredientName", () => {
     expect([" Bacardi ", "Fresh Limes", "the bottle", "Angostura bitters", "", "x".repeat(70), "<b>"].map(normaliseIngredientName))

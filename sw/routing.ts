@@ -2,7 +2,7 @@
 //   precache      app shell files: cache first
 //   navigation    pages: network, fall back to the cached shell (the app reads My bar and favourites from IndexedDB)
 //   drinks-api    GET /api/drinks/*: network first, fall back to the last good copy (offline recipes)
-//   image         TheCocktailDB pictures: cache first, capped
+//   image         TheCocktailDB pictures (crossorigin="anonymous", readable ok answers only): cache first, capped
 //   passthrough   everything else: never touched, never cached
 export type Strategy = "passthrough" | "precache" | "navigation" | "drinks-api" | "image";
 

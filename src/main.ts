@@ -3,12 +3,15 @@ import "./styles/app.css";
 import { h } from "./lib/dom";
 import { isAppLink, matchRoute, tabsHidden, type Route, type RouteId } from "./lib/routes";
 import { NAVIGATE_EVENT, navigate, previousTitle, setCurrentTitle } from "./lib/router";
-import { setAnnouncer } from "./lib/announce";
+import { announce, setAnnouncer } from "./lib/announce";
 import { applyTheme, getTheme } from "./lib/theme";
 import { initInstallEvents } from "./install";
 import { registerServiceWorker } from "./sw-register";
 import { buildShell, footerLinks } from "./views/shell";
-import { setToastHost } from "./views/toast";
+import { setToastHost, showToast } from "./views/toast";
+import { openWelcome, shouldWelcome } from "./views/welcome";
+import { COPY } from "./views/copy";
+import { isSignedIn } from "./lib/session";
 import { listenForSignInRequests } from "./views/auth-dialog";
 import { homeView } from "./views/home";
 import { snapView } from "./views/snap";
@@ -74,6 +77,18 @@ function mountConsoleRoute(token: number, moveFocus: boolean, route: Route): voi
   }).catch(() => { if (token === renderToken) main.replaceChildren(comingSoonView(route.title), footerLinks()); });
 }
 
+// A Google (or email-link) sign-in leaves the app and comes back through /auth/callback or /auth/confirm, which reload the page
+// on the screen the person was on. Remember the trip so the first screen after it can say "You're signed in".
+const RETURN_KEY = "pb.signInReturn";
+function markSignInReturn(): void { try { window.sessionStorage.setItem(RETURN_KEY, "1"); } catch { /* storage blocked */ } }
+async function toastAfterSignInReturn(): Promise<void> {
+  try {
+    if (window.sessionStorage.getItem(RETURN_KEY) !== "1") return;
+    window.sessionStorage.removeItem(RETURN_KEY);
+  } catch { return; }
+  if (await isSignedIn()) { announce(COPY.signedInToast); showToast({ kind: "success", text: COPY.signedInToast }); }
+}
+
 function setHeader(route: Route): void {
   shell.title.textContent = route.title;
   shell.title.classList.toggle("is-display", route.id === "home");
@@ -109,6 +124,12 @@ function render(moveFocus: boolean): void {
   } else {
     main.replaceChildren(VIEWS[route.id](ctx), footerLinks());
   }
+  if (firstLoad && route.id !== "auth") {
+    // The age notice shows on whatever screen the person lands on first, including a shared deep link.
+    if (shouldWelcome()) queueMicrotask(() => openWelcome(main.querySelector<HTMLElement>("h1")));
+    void toastAfterSignInReturn();
+  }
+  if (route.id === "auth" && (route.path === "/auth/callback" || route.path === "/auth/confirm")) markSignInReturn();
   firstLoad = false;
   setCurrentTitle(route.id === "home" ? "Home" : route.title);
   document.title = route.id === "home" ? "Pocket Bartender" : `${route.title} · Pocket Bartender`;
@@ -142,8 +163,9 @@ const updateOnline = () => {
   shell.banner.hidden = navigator.onLine;
   document.documentElement.classList.toggle("is-offline", !navigator.onLine);
 };
-window.addEventListener("online", updateOnline);
-window.addEventListener("offline", () => { updateOnline(); });
+// The banner appears silently, so say it too (one polite live region).
+window.addEventListener("online", () => { updateOnline(); announce(COPY.backOnline); });
+window.addEventListener("offline", () => { updateOnline(); announce(COPY.offline); });
 
 const app = document.getElementById("app");
 if (app) {

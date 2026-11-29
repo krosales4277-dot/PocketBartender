@@ -179,6 +179,23 @@ describe("runChatLoop", () => {
     expect(events.filter((e) => e.type === "error" || e.type === "done" || e.type === "continue")).toHaveLength(1);
   });
 
+  it("settles with undefined (keeps the reservation) on a mid-stream error, even after message_start usage", async () => {
+    const seen: unknown[] = [];
+    await runLoop([{ midStreamError: "overloaded_error", textBefore: "Half" }], {
+      reserve: async () => ({ ok: true, settle: async (u) => { seen.push(u); } }),
+    });
+    expect(seen).toEqual([undefined]);
+  });
+
+  it("settles with undefined (keeps the reservation) at the deadline", async () => {
+    const seen: unknown[] = [];
+    await runLoop([{ hang: true, textBefore: "Working" }], {
+      softDeadline: Date.now() + 300,
+      reserve: async () => ({ ok: true, settle: async (u) => { seen.push(u); } }),
+    });
+    expect(seen).toEqual([undefined]);
+  });
+
   it("maps an HTTP 529 before the stream to upstream_busy without leaking the body", async () => {
     const { events } = await runLoop([{ httpStatus: 529, errorType: "overloaded_error" }]);
     expect(events.at(-1)).toMatchObject({ type: "error", error: { code: "upstream_busy" } });

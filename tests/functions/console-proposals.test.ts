@@ -13,6 +13,7 @@ import { SITE, consoleHeaders, createFakeSupabase } from "../helpers/fake-supaba
 const supa = createFakeSupabase();
 const ENV = {
   CONSOLE_ENABLED: "true",
+  CONSOLE_APPROVE_ENABLED: "true",
   GITHUB_TOKEN: "test-gh-not-real",
   GITHUB_REPO: "owner/PocketBartender",
   GITHUB_API_URL: FAKE_GITHUB_URL,
@@ -67,6 +68,31 @@ describe("gates", () => {
     expect(store.writes.length).toBe(writes);
     expect(gh.calls.length).toBe(calls);
     expect((store.peek(id) as StoredProposal).status).toBe("pending");
+  });
+
+  it("Approve needs its own switch: CONSOLE_APPROVE_ENABLED unset or not exactly \"true\" → disabled before auth, Blobs or GitHub", async () => {
+    const id = await seed();
+    const writes = store.writes.length;
+    const calls = gh.calls.length;
+    for (const value of [undefined, "", "false", "TRUE", "true "]) {
+      store.reads = [];
+      const env = { ...ENV, CONSOLE_APPROVE_ENABLED: value };
+      let authCalls = 0;
+      const d = { ...deps(env), auth: { env: supa.env, deps: { fetch: (async (...a: Parameters<typeof fetch>) => { authCalls++; return supa.fetch(...a); }) as typeof fetch } } };
+      const res = await handle(post(`/api/console/proposals/${id}/approve`, fresh()), d);
+      expect(res.status).toBe(502);
+      expect(res.headers.get("x-pb-console-state")).toBe("approve-disabled");
+      expect(await code(res)).toBe("upstream_unavailable");
+      expect(store.reads).toEqual([]);
+      expect(authCalls).toBe(0);
+    }
+    expect(store.writes.length).toBe(writes);
+    expect(gh.calls.length).toBe(calls);
+    expect((store.peek(id) as StoredProposal).status).toBe("pending");
+    // Reject and reads still work with the approve switch off.
+    const off = deps({ ...ENV, CONSOLE_APPROVE_ENABLED: undefined });
+    expect((await handle(get(`/api/console/proposals/${id}`, fresh()), off)).status).toBe(200);
+    expect((await handle(post(`/api/console/proposals/${id}/reject`, fresh()), off)).status).toBe(200);
   });
 
   it("401 without a token, 403 for a user, on reads and writes", async () => {

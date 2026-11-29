@@ -18,7 +18,7 @@ export function buildShell(): Shell {
   const title = h("p", { class: "topbar-title" }, "Pocket Bartender");
   const help = h("a", { class: "icon-btn help-btn", href: "/how-it-works", "aria-label": "How it works" }, svgIcon("help", "l"));
   const header = h("header", { class: "topbar" }, h("div", { class: "topbar-slot" }, back), title, h("div", { class: "topbar-slot" }, help));
-  const banner = h("div", { class: "offline-banner", role: "status", hidden: true }, svgIcon("cloud-off", "s"), h("p", {}, COPY.offline));
+  const banner = h("div", { class: "offline-banner", hidden: true }, svgIcon("cloud-off", "s"), h("p", {}, COPY.offline));
   const tabbar = h("nav", { class: "tabbar", "aria-label": "Main" });
   const tabLinks = TABS.map((t) => {
     const a = h("a", { href: t.path, "data-route": t.id }, svgIcon(TAB_ICON[t.id] ?? "home", "l"), h("span", {}, t.tabLabel));

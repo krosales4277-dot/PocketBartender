@@ -18,7 +18,7 @@ export const howItWorksView: View = () => {
     h("section", { class: "section", "aria-labelledby": "how-detail" },
       h("h2", { id: "how-detail" }, "Behind the scenes"),
       h("p", {}, "A photo is sent once to be read by Claude, which lists the ingredients it can see. You check the list. Then we ask TheCocktailDB for recipes that use them and score each one against your bar, from 0 to 100. Recipes are never made up: they come only from TheCocktailDB."),
-      h("p", {}, "Reading photos needs a free account, so we can keep the service fair for everyone. Typing ingredients never needs one. The owner of the app has a private Agents page for improving it.")),
+      h("p", {}, "Reading photos needs a free account, so we can keep the service fair for everyone: up to 30 photos a day each. Typing ingredients never needs one. The owner of the app has a private Agents page for improving it.")),
     h("section", { class: "section", "aria-labelledby": "how-not" },
       h("h2", { id: "how-not" }, "What we don't do"),
       h("p", {}, "We don't save your photo. We never ask for your location. Mocktails are one tap away.")),

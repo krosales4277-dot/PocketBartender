@@ -13,7 +13,7 @@ import { COPY } from "./copy";
 import { renderProposal } from "./proposal-page";
 import { button, clientGate, requestSignIn, statusCard } from "./ui";
 
-export { OPEN_SIGN_IN_EVENT, type OpenSignInDetail } from "./ui";
+export { OPEN_SIGN_IN_EVENT, type OpenSignInDetail } from "../../shared/contracts/mount";
 
 type ConsoleRoute = { kind: "list" } | { kind: "chat"; id: string } | { kind: "proposal"; id: string } | { kind: "unknown" };
 

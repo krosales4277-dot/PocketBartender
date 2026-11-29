@@ -10,8 +10,8 @@ import { alcoholLabel, alcoholNote, analyze, hasScore, type Match } from "../lib
 import { reasons } from "../lib/reasons";
 import { toDrinkRecord, type Recipe } from "../shared/contracts/drinks";
 import { ARTICLES } from "../content/articles";
-import { compact, alcoholBadge, button, externalLink, favouriteButton, linkButton, photo, rateLimitedCard, scoreBadge, skeletonCards, statusCard } from "./components";
-import { rankRecipes, staplesFor } from "./ranking";
+import { attributionLine, bandChip, compact, alcoholBadge, button, externalLink, favouriteButton, linkButton, photo, rateLimitedCard, scoreBadge, skeletonCards, statusCard, visibleReasons } from "./components";
+import { nonAlcoholicOf, rankRecipes, staplesFor } from "./ranking";
 import { COPY, reasonText } from "./copy";
 import type { View } from "./types";
 
@@ -35,12 +35,18 @@ export function instructionSteps(text: string): string[] {
   return parts.length ? parts : [text];
 }
 
+/** The recipe's page on TheCocktailDB (https://www.thecocktaildb.com/drink/<id>). */
+export function creditUrl(recipe: Recipe): string {
+  return `https://www.thecocktaildb.com/drink/${encodeURIComponent(recipe.id)}`;
+}
+
 export const drinkView: View = (ctx) => {
   const root = h("div", {});
   const id = drinkIdFrom(ctx.path) ?? "";
   let stopRate = () => undefined as void;
   // Ask for picks at most once per visit to this page (avoids a request loop when no mocktail is known).
   let probedAlt = false;
+  let focusedOnce = false;
   ctx.onLeave(() => stopRate());
 
   async function render(recipe: Recipe): Promise<void> {
@@ -52,9 +58,17 @@ export const drinkView: View = (ctx) => {
     const m = analyze(toDrinkRecord(recipe), names, { staples });
     const display = rankRecipes([recipe], names, prefs.staples)[0]?.match.display ?? 0;
     const kind = alcoholLabel(recipe.alcoholic).kind;
-    const rs = reasons(toDrinkRecord(recipe), names, { staples });
+    const rs = visibleReasons(reasons(toDrinkRecord(recipe), names, { staples }), scored);
     const allergens = allergensFor(recipe.ingredients.map((i) => i.name));
-    const alt = kind === "alcoholic" ? knownRecipes().find((r) => r.id !== recipe.id && alcoholLabel(r.alcoholic).kind === "non-alcoholic") : undefined;
+    // The best-scoring non-alcoholic recipe we know (same answer every time), or a link to Home with Mocktails only on.
+    const bestAlt = () => nonAlcoholicOf(knownRecipes().filter((r) => r.id !== recipe.id), names, prefs.staples)[0];
+    const altLine = h("p", { class: "alt-line" });
+    const fillAlt = (alt: Recipe | undefined) => altLine.replaceChildren(alt
+      ? h("a", { href: `/drink/${encodeURIComponent(alt.id)}` }, COPY.nonAlcAlt)
+      : h("a", { href: "/?mocktails=1" }, COPY.nonAlcAltNone));
+    const alt = kind === "alcoholic" ? bestAlt() : undefined;
+    const needsProbe = kind === "alcoholic" && !alt && !probedAlt && navigator.onLine;
+    if (kind === "alcoholic" && !needsProbe) fillAlt(alt);
 
     const heart = favouriteButton(recipe);
     const ingredients = h("ul", { class: "ingredients" }, ...recipe.ingredients.map((ing) => {
@@ -75,28 +89,25 @@ export const drinkView: View = (ctx) => {
         recipe.category ? h("span", { class: "meta-chip" }, recipe.category) : null),
       h("section", { class: "section", "aria-labelledby": "why-title" },
         h("h2", { id: "why-title" }, scored ? "Your match" : "What it needs"),
-        scored ? h("div", { class: "match-row" }, scoreBadge(display)) : h("p", {}, h("a", { href: "/bar" }, COPY.scoreNoBar)),
+        scored ? h("div", { class: "match-row" }, scoreBadge(display), bandChip(display, true)) : h("p", {}, h("a", { href: "/bar" }, COPY.scoreNoBar)),
         rs.length ? h("ul", { class: "reasons" }, ...rs.map((r) => h("li", {}, svgIcon("check", "s"), reasonText(r)))) : null),
       h("section", { class: "section", "aria-labelledby": "ing-title" }, h("h2", { id: "ing-title" }, COPY.drinkIngredients), ingredients),
       h("section", { class: "section", "aria-labelledby": "ins-title" }, h("h2", { id: "ins-title" }, COPY.drinkInstructions),
         h("ol", { class: "steps" }, ...instructionSteps(recipe.instructions).map((s) => h("li", {}, s)))),
       allergens.length ? h("p", { class: "note-line" }, svgIcon("alert", "s"), COPY.allergen) : null,
       h("p", { class: "note-line" }, svgIcon("info", "s"), alcoholNote(recipe.alcoholic)),
-      alt ? h("p", {}, h("a", { href: `/drink/${encodeURIComponent(alt.id)}` }, COPY.nonAlcAlt)) : null,
+      kind === "alcoholic" ? altLine : null,
       h("section", { class: "section", "aria-labelledby": "learn-title" }, h("h2", { id: "learn-title" }, COPY.learn),
         h("ul", { class: "link-list" }, ...ARTICLES.map((a) => h("li", {}, externalLink(a.title, a.url, COPY.opensPublisher)))),
         navigator.onLine ? null : h("p", { class: "muted small" }, COPY.needsInternet)),
-      h("p", { class: "attribution" }, "Recipe data and imagery: ", (() => { const a = externalLink("TheCocktailDB", "https://www.thecocktaildb.com/", COPY.opensBrowser, "none", false); a.setAttribute("aria-describedby", "attr-hint"); return a; })()),
-      h("span", { id: "attr-hint", class: "visually-hidden" }, COPY.opensBrowser),
+      attributionLine(creditUrl(recipe)),
     ));
-    root.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
-    // Learn which non-alcoholic picks exist (for the alternative link) without blocking the page.
-    if (kind === "alcoholic" && !alt && !probedAlt && navigator.onLine) {
+    // Focus the heading when the page first appears, not when the page is painted again for the same drink.
+    if (!focusedOnce) { focusedOnce = true; root.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true }); }
+    // Learn which non-alcoholic picks exist (for the alternative link) without blocking the page or repainting it.
+    if (needsProbe) {
       probedAlt = true;
-      void getPicks().then(() => {
-        const found = knownRecipes().some((r) => r.id !== recipe.id && alcoholLabel(r.alcoholic).kind === "non-alcoholic");
-        if (ctx.alive() && found) void render(recipe);
-      }).catch(() => undefined);
+      void getPicks().catch(() => undefined).then(() => { if (ctx.alive() && altLine.isConnected) fillAlt(bestAlt()); });
     }
   }
 

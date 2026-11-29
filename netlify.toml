@@ -1,5 +1,5 @@
 # Pocket Bartender: Netlify site config. Human-only file (not editable from the Agent Console).
-# The build runs lint, typecheck and unit tests first, then vite build + service worker, the model-ID check,
+# The build runs lint, typecheck, the sandboxed unit tests and the guard tests first, then vite build + service worker, the model-ID check,
 # the CSP step, the secret scan and last the tree-clean guard. It needs no environment variables
 # (Supabase ones are optional). Docs: docs/03-architecture-netlify.md
 [build]
@@ -15,13 +15,14 @@
   node_bundler = "esbuild"
   # Console chat reads the agent personas, skills and knowledge at run time. Global rather than per function:
   # no console function exists yet to name, and every function bundle stays small enough. The list is exact:
-  # no node_modules, no other folders. Never add .env files or supabase/ here.
+  # no node_modules, no other folders. Never add .env files or supabase/ here; the last entry excludes them even if a pattern above would match.
   included_files = [
     ".claude/agents/*.md",
     ".claude/skills/*/SKILL.md",
     "knowledge/*/docs/**",
     "knowledge/*/examples/**",
     "!knowledge/**/node_modules/**",
+    "!**/.env*",
   ]
 
 # `netlify dev` runs Vite and the functions together (npm run dev:netlify).

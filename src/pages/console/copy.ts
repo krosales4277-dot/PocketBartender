@@ -86,5 +86,6 @@ export const COPY = {
     inProgress: "This proposal is being published right now.",
     offline: "You're offline. Reconnect to approve.",
     rejected: "Rejected. Nothing was published.",
+    disabled: "Approve isn't switched on yet. You can review the change and reject it.",
   },
 } as const;

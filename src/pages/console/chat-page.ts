@@ -10,11 +10,12 @@ import { failureFromThrow, failureOf, getJson, postConsole, type Failure } from 
 import { loadAgents, type PageCtx } from "./agents-page";
 import { COPY } from "./copy";
 import { countChanges, diffLines, visible } from "./diff";
-import { button, failureCard, ic, requestSignIn, statusCard, statusChip } from "./ui";
+import { button, failureCard, ic, requestSignIn, statusCard, statusChip, trackHeight } from "./ui";
 
 type Item =
   | { kind: "user"; text: string }
-  | { kind: "agent"; text: string; note?: "stopped" | "cutoff" | "declined" | "continuing" }
+  /** note "failed": the request failed before any reply; text stays "" so nothing enters the history. */
+  | { kind: "agent"; text: string; note?: "stopped" | "cutoff" | "declined" | "continuing" | "failed" }
   | { kind: "tool"; name: string; status: "running" | "done" | "error"; label: string }
   | { kind: "proposal"; id: string };
 
@@ -64,10 +65,10 @@ const COUNTER_FROM = MAX_CHAT_MESSAGE_BYTES - 4 * 1024;
 
 export async function renderChat(ctx: PageCtx, agentId: string): Promise<void> {
   const { root, signal } = ctx;
-  const back = h("a", { href: "/console", class: "con-btn con-btn-text con-back" }, ic("back"), COPY.backToAgents);
+  // No in-page "Back to agents": the app shell's header Back covers it (Wren M2).
   const title = h("h1", { tabindex: "-1" }, "…");
   const body = h("div", { class: "con-body" }, statusCard({ variant: "checking", title: COPY.checking }));
-  root.replaceChildren(h("header", { class: "con-head con-head-chat" }, back, title), body);
+  root.replaceChildren(h("header", { class: "con-head con-head-chat" }, title), body);
   root.classList.add("con-page-chat");
   title.focus();
 
@@ -104,6 +105,7 @@ function mountChat(ctx: PageCtx, body: HTMLElement, agent: AgentCard): void {
   const composer = h("form", { class: "con-composer", "aria-label": COPY.chat.input(name) },
     h("label", { for: "con-msg", class: "visually-hidden" }, COPY.chat.input(name)), textarea, sendBtn, counter, reason);
   body.replaceChildren(log, live, banner, composer);
+  trackHeight(composer, "--composer-height", signal); // page padding + scroll-padding follow the real height (Wren M1)
   textarea.value = s.draft;
 
   let controller: AbortController | null = null;
@@ -124,6 +126,10 @@ function mountChat(ctx: PageCtx, body: HTMLElement, agent: AgentCard): void {
         if (it.note === "declined") li.append(h("p", { class: "con-note" }, ic("info"), COPY.chat.declined));
         if (it.note === "stopped") li.append(h("p", { class: "con-note" }, COPY.chat.stopped));
         if (it.note === "continuing") li.append(h("p", { class: "con-note" }, COPY.chat.continuing));
+        if (it.note === "failed") {
+          li.classList.add("con-msg-error");
+          li.append(h("p", { class: "con-note", role: "alert" }, ic("alert"), COPY.chat.failed(name)), button(COPY.tryAgain, "secondary", () => void run()));
+        }
         if (it.note === "cutoff") {
           li.classList.add("con-msg-error");
           li.append(h("p", { class: "con-note", role: "alert" }, ic("alert"), COPY.chat.cutOff), button(COPY.tryAgain, "secondary", () => void run()));
@@ -300,7 +306,7 @@ function mountChat(ctx: PageCtx, body: HTMLElement, agent: AgentCard): void {
 
     // Everything the agent said this turn becomes one assistant message in the history.
     const said = s.items.slice(lastUserIndex(s.items) + 1)
-      .filter((i): i is Extract<Item, { kind: "agent" }> => i.kind === "agent").map((i) => i.text).join("\n\n").trim();
+      .filter((i): i is Extract<Item, { kind: "agent" }> => i.kind === "agent" && i.text.trim() !== "").map((i) => i.text).join("\n\n").trim();
     const last = [...s.items].reverse().find((i): i is Extract<Item, { kind: "agent" }> => i.kind === "agent");
     const lastIsThisTurn = last !== undefined && s.items.indexOf(last) > lastUserIndex(s.items);
     const remember = (fallback?: string) => {
@@ -340,7 +346,8 @@ function mountChat(ctx: PageCtx, body: HTMLElement, agent: AgentCard): void {
         setBanner(COPY.chat.offline);
       } else {
         setBanner(null);
-        const it: Item = { kind: "agent", text: COPY.chat.failed(name), note: "cutoff" };
+        // Wren L1: the note carries the message; the text stays empty so it never enters the history.
+        const it: Item = { kind: "agent", text: "", note: "failed" };
         add(it);
       }
     } else if (t?.type === "done") {

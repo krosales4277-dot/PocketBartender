@@ -18,9 +18,18 @@ export function inWindow(list: readonly Favourite[], days: number, now = Date.no
   return newestFirst(list.filter((f) => f.savedAt >= from && f.savedAt <= now + DAY_MS));
 }
 
+/**
+ * "Alcoholic" keeps everything that is not strictly non-alcoholic: "Alcohol optional" and unknown labels stay with the
+ * alcoholic drinks, so a recipe that may contain a spirit is never hidden from that list. "Non-alcoholic" is strict.
+ * Saved ids with no recipe yet (restored from a backup) only show under "All".
+ */
 export function byFilter(list: readonly Favourite[], filter: FavFilter): Favourite[] {
   if (filter === "all") return [...list];
-  return list.filter((f) => f.recipe !== null && alcoholLabel(f.recipe.alcoholic).kind === filter);
+  return list.filter((f) => {
+    if (f.recipe === null) return false;
+    const strict = alcoholLabel(f.recipe.alcoholic).kind === "non-alcoholic";
+    return filter === "non-alcoholic" ? strict : !strict;
+  });
 }
 
 export interface FavouritesBackup { app: "pocket-bartender"; kind: "favourites"; version: 1; favourites: { id: string; savedAt: string }[] }
