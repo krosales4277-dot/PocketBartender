@@ -25,16 +25,24 @@ export const Recipe = z.object({
   iba: z.string().max(80).nullable(),
   glass: z.string().max(80).nullable(),
   instructions: z.string().max(4000),
-  /** TheCocktailDB image URL (CSP img-src allows only that host). */
+  /** TheCocktailDB image URL, must start with https://www.thecocktaildb.com/images/ (CSP img-src allows only that host). */
   image: z.string().regex(COCKTAILDB_IMAGE).nullable(),
   ingredients: z.array(Ingredient).max(15),
+  /** Upstream `strTags` split on commas and trimmed (e.g. ["IBA", "ContemporaryClassic"]); [] when none.
+   *  Kept so a drink tagged "IBA" without `strIBA` still gets the IBA bonus (docs/notes/scoring.md). */
+  tags: z.array(z.string().min(1).max(40)).max(20).default([]),
   /** Attribution link to the drink on TheCocktailDB. */
   source: z.string().regex(COCKTAILDB_PAGE),
 });
 export type Recipe = z.infer<typeof Recipe>;
+/** What a function builds before parsing (tags may be omitted and default to []). */
+export type RecipeInput = z.input<typeof Recipe>;
 
 // ---- GET /api/drinks/picks -----------------------------------------------------------------------
-/** "popular" only with a Premium key (popular.php); otherwise "classic" = IBA classics rotated by day. */
+/**
+ * "popular" only with a Premium key (popular.php); otherwise "classic" = IBA classics looked up by id
+ * (docs/notes/classic-picks-ids.md), rotated by `day` = dayOf(now) in UTC. No counts or ranks: D8 #1.
+ */
 export const PicksResponse = z.object({
   version: Version,
   kind: z.enum(["popular", "classic"]),
@@ -91,10 +99,23 @@ export function toDrinkRecord(r: Recipe): Record<string, string | null> {
   const rec: Record<string, string | null> = {
     idDrink: r.id, strDrink: r.name, strCategory: r.category, strAlcoholic: r.alcoholic,
     strIBA: r.iba, strGlass: r.glass, strInstructions: r.instructions, strDrinkThumb: r.image,
+    strTags: r.tags.length > 0 ? r.tags.join(",") : null,
   };
   r.ingredients.forEach((ing, i) => {
     rec[`strIngredient${i + 1}`] = ing.name;
     rec[`strMeasure${i + 1}`] = ing.measure;
   });
   return rec;
+}
+
+/** Function: upstream `strTags` ("IBA,ContemporaryClassic") → Recipe.tags. Drops empty or over-long tags, keeps ≤ 20. */
+export function tagsFrom(strTags: string | null | undefined): string[] {
+  if (!strTags) return [];
+  const out: string[] = [];
+  for (const t of strTags.split(",")) {
+    const tag = t.trim();
+    if (tag.length > 0 && tag.length <= 40 && !out.includes(tag)) out.push(tag);
+    if (out.length === 20) break;
+  }
+  return out;
 }

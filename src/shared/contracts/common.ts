@@ -6,7 +6,7 @@ import { z } from "zod";
 export const CONTRACT_VERSION = 1 as const;
 export const Version = z.literal(CONTRACT_VERSION);
 
-/** Ids we put in URLs and Blobs keys (proposal ids, job ids): short, URL-safe, no dots or slashes. */
+/** Ids we put in URLs and Blobs keys (proposal ids): short, URL-safe; letters, digits, `_` and `-` only (no `:`, dots or slashes). */
 export const SafeId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Invalid id.");
 /** TheCocktailDB drink id: digits only. */
 export const DrinkId = z.string().regex(/^\d{1,10}$/, "Invalid drink id.");

@@ -4,9 +4,20 @@ Pure and dependency-free. No weather term (D6). Display rule from D8.
 
 ```
 raw = 100*coverage - 25*missing - 8*substitutions + 10*exact + 6*IBA + 5*balance
-display (0-100) = raw / max raw in the result list * 100, floored at 0, rounded
+MAX_RAW = 100 + 10 + 6 + 5 = 121          (derived from WEIGHTS in match.ts)
+display (0-100) = clamp(round(raw / 121 * 100), 0, 100)
 sort = raw, then name
 ```
+
+The scale is fixed (D8 follow-up): a drink's score never changes with the other drinks in the list. Penalties can push raw below 0; display clamps at 0.
+
+| Display | Band (`scoreBand`) |
+|---|---|
+| 80-100 | Great |
+| 40-79 | Good |
+| 0-39 | Partial |
+
+With an empty My bar `hasScore(bar)` is false and `rankDrinks` sets `scored: false` on every row: the UI shows no score then (AC-HOME-4).
 
 - **coverage**: required ingredients you have (or can substitute) / required ingredients. Required excludes garnishes, rims (salt), measures saying garnish/to taste/optional/slice/wedge/twist/peel/wheel/sprig, and the staples the user declared (`opts.staples`).
 - **missing**: required ingredients neither on My bar nor substitutable. **substitutions**: category stand-ins (for example Bourbon for Blended whiskey); allowed, penalised, always shown by `reasons()`.
@@ -28,10 +39,19 @@ Record: Tequila 1 1/2 oz, Triple sec 1/2 oz, Lime juice 1 oz, Salt (rim); `strIB
 | balance | spirit 45 ml : citrus 30 ml : sweet 15 ml gives 1.5 : 1 : 0.50. Distance to dry sour (3, 0.5) = hypot(-0.5, 0) = 0.5; to 2:1:1 = 0.559; to liqueur sour = 0.83. Best 0.5, so score 1 - 0.5 = 0.5 | 5 x 0.5 = +2.5 |
 | **raw** | | **118.5** |
 
-Raw exceeds 100 by design; the screen shows 0-100 (this drink alone, or the best of a list, shows 100). With no staples declared and Ice or Water in a recipe, those count as required; pass the user's staples.
+Display = round(118.5 / 121 x 100) = round(97.93) = **98**, in any list. Only a perfect-balance IBA drink with everything on the bar reaches 121 = 100. With no staples declared and Ice or Water in a recipe, those count as required; pass the user's staples.
+
+## Reasons (`src/lib/reasons.ts`)
+
+`reasons(drink, bar, { source?, pairing? })` returns up to 3 `{ key, params }`, in this order: `allHave`, `missingOne {name}`, `missingFew {a, b}`, `substitution {have, need}`, `iba`, `balance {template}`, `classic`, `popular`, `pairing {reason}`. `a` = have + substitutions, `b` = required count. `allHave` is not shown when a substitution is used. `iba` is suppressed for `source = "classics"`. `balance` needs a known family and score >= 0.6, template shown as sour, dry sour or liqueur sour. Keys map to `why.<key>` in `docs/design/copy.md`.
+
+## Other rules in code
+
+- `alcoholLabel`: unknown, null or empty `strAlcoholic` is shown as Alcoholic; "Non alcoholic", "Non-alcoholic" and extra spaces are normalised.
+- `src/lib/allergens.ts`: whole-word, case-insensitive keywords (dairy, egg, nuts, fish incl. Worcestershire) decide only whether to show the "recipe source, not an allergen guide" notice. Plant milks and cream of coconut are not flagged as dairy.
+- `src/data/classic-picks.ts`: explicit IBA name to TheCocktailDB id table, rotated by UTC day.
 
 ## Open choices
 
-- "max" in D8 is taken as the highest raw score in the list being shown, so display values change with the list. A fixed maximum (121 = 100+10+6+5) would be stable across lists; say if you prefer it.
 - The synonym, implication and stand-in tables currently live in `match.ts`; they can move to `src/lib/ingredients.ts` when that file is created.
-- The IBA name list in `src/data/classic-picks.ts` was written from memory of the IBA list (the web page was not reachable from this session). Names with no TheCocktailDB record must be skipped, never invented.
+- IBA membership of the classics list should be re-checked against iba-world.com when reachable; names with no TheCocktailDB record are skipped, never invented.

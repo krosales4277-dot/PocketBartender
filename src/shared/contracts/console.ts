@@ -26,7 +26,7 @@ export type ModelAlias = z.infer<typeof ModelAlias>;
 export const AGENT_COLORS = ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"] as const;
 export const AgentColor = z.enum(AGENT_COLORS);
 
-/** Anything shaped like an API model ID, e.g. "claude-opus-5-5". Used to keep IDs out of responses. */
+/** Anything shaped like an API model ID (the "claude", a family word, a version digit). Keeps IDs out of responses. */
 export const MODEL_ID_PATTERN = /claude-[a-z]+-\d/i;
 
 /** Safe for the browser: no system prompt, no skill or knowledge text, no model ID. */

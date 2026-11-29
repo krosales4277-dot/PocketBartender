@@ -132,39 +132,78 @@ export function denyReason(p: string): string | null {
 // Content flags
 // ---------------------------------------------------------------------------------------------
 
-/** Secret-looking strings. Checked in every file (prose too) and in the proposal summary. */
+/**
+ * A secret's suffix that is only X/x (`ghp_XXXXXXXX`) is a documentation placeholder, not a key.
+ * Anything else after the prefix is treated as a key.
+ */
+const NOT_PLACEHOLDER = String.raw`(?![Xx]+(?![A-Za-z0-9_-]))`;
+
+/** Secret-looking strings. Checked in every file (prose and JSON too) and in the proposal summary. */
 const SECRET_FLAGS: readonly (readonly [RegExp, string])[] = [
-  [/sk-ant-[A-Za-z0-9_-]{4,}/, "Anthropic key"],
-  [/github_pat_[A-Za-z0-9_]{4,}/, "GitHub fine-grained token"],
-  [/\bgh[pousr]_[A-Za-z0-9]{4,}/, "GitHub classic or app token"],
-  [/sb_secret_[A-Za-z0-9_-]{4,}/, "Supabase secret key"],
+  [new RegExp(String.raw`sk-ant-${NOT_PLACEHOLDER}[A-Za-z0-9_-]{4,}`), "Anthropic key"],
+  [new RegExp(String.raw`github_pat_${NOT_PLACEHOLDER}[A-Za-z0-9_]{4,}`), "GitHub fine-grained token"],
+  [new RegExp(String.raw`\bgh[pousr]_${NOT_PLACEHOLDER}[A-Za-z0-9]{4,}`), "GitHub classic or app token"],
+  [new RegExp(String.raw`sb_secret_${NOT_PLACEHOLDER}[A-Za-z0-9_-]{4,}`), "Supabase secret key"],
   [/-----BEGIN [A-Z0-9 ]+-----/, "PEM key or certificate"],
   [/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\./, "JWT (could be a token or a legacy service key)"],
   // Trojan Source (CVE-2021-42574): text that reads differently in the diff than it runs.
   [/[‪-‮⁦-⁩]/, "bidirectional control characters"],
 ];
 
-/** Risky code. Checked in every file that isn't prose (.md, .txt). */
+/**
+ * Risky code. Checked only in code files (CODE_FILE) and when no path is given.
+ * The external-fetch rule is added separately because tests get a narrow exemption.
+ */
 const CODE_FLAGS: readonly (readonly [RegExp, string])[] = [
-  [/service_role/i, "mentions the Supabase service role"],
+  [/service[_-]?role/i, "mentions the Supabase service role"],
   [/SUPABASE_SECRET/i, "mentions a Supabase secret key"],
   [/\bprocess\s*\.\s*env\b/, "reads environment variables"],
-  [/\bimport\.meta\.env\b/, "reads build-time environment variables"],
+  // import.meta.env.DEV/PROD/MODE/BASE_URL/SSR are Vite's built-in booleans and strings, not configuration.
+  [/\bimport\s*\.\s*meta\s*\.\s*env\b(?!\s*\.\s*(?:DEV|PROD|MODE|BASE_URL|SSR)\b)/, "reads build-time environment variables"],
   [/\beval\s*\(/, "eval"],
   [/\bnew\s+Function\s*\(|(?<![\w.$])Function\s*\(\s*["'`]/, "builds code from strings (new Function)"],
   [/\bset(?:Timeout|Interval)\s*\(\s*["'`]/, "builds code from strings (string timer)"],
-  [/\bfetch\s*\(\s*["'`](?:https?:)?\/\/(?!www\.thecocktaildb\.com[/"'`])/, "fetch to a new external origin"],
   [/\bnew\s+WebSocket\s*\(|\bsendBeacon\s*\(|\bnew\s+EventSource\s*\(\s*["'`](?:https?:)?\/\//, "opens a channel to another origin"],
   [/(?:\bfrom|\bimport)\s*\(?\s*["'`](?:https?:)?\/\//, "imports code from another origin"],
   [/<script\b[^>]*\bsrc\s*=\s*["']?(?:https?:)?\/\//i, "loads a script from another origin"],
-  [/\.(?:inner|outer)HTML\b|\binsertAdjacentHTML\b|\bdocument\s*\.\s*write(?:ln)?\s*\(|\bcreateContextualFragment\b/, "raw HTML sink (XSS)"],
+  // Writes only: reading `el.innerHTML` in a test is fine. Also the bracket and object-literal forms.
+  [
+    /\.\s*(?:inner|outer)HTML\s*\+?=(?!=)|\[\s*["'`](?:inner|outer)HTML["'`]\s*\]\s*\+?=(?!=)|\b(?:inner|outer)HTML\s*:|\binsertAdjacentHTML\b|\bsetHTMLUnsafe\b|\bdocument\s*\.\s*write(?:ln)?\s*\(|\bcreateContextualFragment\b/,
+    "raw HTML sink (XSS)",
+  ],
   [/\bserviceWorker\s*\.\s*register\s*\(|\bimportScripts\s*\(/, "registers or extends a service worker"],
+  // The Supabase client lives only in src/lib/supabase.ts (human-only), D8 browser auth client.
   [/\bcreateClient\s*\(/, "creates an API client (the Supabase client lives only in src/lib/supabase.ts)"],
+  [/["'`]@supabase\//, "imports a Supabase module (only src/lib/supabase.ts and src/auth/** may)"],
+  [/\bnew\s+(?:AuthClient|GoTrueClient|SupabaseClient)\s*\(/, "creates a Supabase client (only src/lib/supabase.ts may)"],
+  // The session (access + refresh token) is stored under `sb-<ref>-auth-token` in localStorage.
+  [/["'`]sb-|-auth-token\b/, "touches the Supabase session storage key (sb-<ref>-auth-token)"],
   // Allowed: import("x"), import('x'), import(`./views/${name}`) (relative, so the bundler bounds it).
   [/\bimport\s*\(\s*(?!(?:"[^"\n]*"|'[^'\n]*'|`\.\.?\/[^`\n]*`)\s*[,)])/, "dynamic import with a computed specifier"],
 ];
 
-/** Things that weaken or abuse the test suite. Checked only in test files. Tests run during the Netlify build. */
+/** Any absolute fetch from app code. TheCocktailDB is not exempt: the browser uses /api/drinks/* only. */
+const FETCH_EXTERNAL: readonly [RegExp, string] = [
+  /\bfetch\s*\(\s*["'`](?:https?:)?\/\//,
+  "fetch to a new external origin",
+];
+/**
+ * In tests, reserved example hosts (RFC 2606/6761) and http://localhost are fine (mocked fetch).
+ * The host must be followed by `/`, a quote, or `:<port>` and then `/` or a quote, so
+ * `https://example.com.evil.net` and `https://example.com:1@evil.net` are still flagged.
+ */
+const FETCH_TEST_RE =
+  /\bfetch\s*\(\s*["'`](?!(?:https:\/\/example\.(?:test|com|org)|http:\/\/localhost)(?::\d+)?[/"'`])(?:https?:)?\/\//;
+
+/** File-system writes. Bare names only count when the file imports fs; `fs.rm(` style calls always count. */
+const FS_OPS =
+  "writeFile|writeFileSync|appendFile|appendFileSync|rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rename|renameSync|mkdir|mkdirSync|copyFile|copyFileSync|cp|cpSync|symlink|symlinkSync|link|linkSync|createWriteStream|truncate|truncateSync|chmod|chmodSync|open|openSync|utimes|utimesSync";
+const FS_IMPORTED = /["'`](?:node:)?fs(?:\/promises)?["'`]/;
+const FS_BARE_CALL = new RegExp(String.raw`(?<![\w$])(?:${FS_OPS})\s*\(`);
+const FS_MEMBER_CALL = new RegExp(String.raw`\b(?:fs|fsp|fsPromises|promises)\s*\.\s*(?:${FS_OPS})\s*\(`);
+const FS_REASON = "writes or deletes files during the build";
+
+/** Things that weaken or abuse the test suite. Checked only in test code files. Tests run during the Netlify build. */
 const TEST_FLAGS: readonly (readonly [RegExp, string])[] = [
   [
     /\b(?:describe|it|test|suite|bench)(?:\s*\.\s*(?:concurrent|sequential|each|shuffle))*\s*\.\s*(?:skip|only|todo|skipIf|runIf|fixme|fails?)\b/,
@@ -173,32 +212,70 @@ const TEST_FLAGS: readonly (readonly [RegExp, string])[] = [
   [/\b[xf](?:it|describe|test)\s*\(/, "skips or focuses a test"],
   [/\bchild_process\b|\b(?:spawn|spawnSync|execSync|execFile|execFileSync|fork)\s*\(/, "runs other processes during the build"],
   [
-    /\b(?:writeFile|writeFileSync|appendFile|appendFileSync|rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rename|renameSync|mkdir|mkdirSync|copyFile|copyFileSync|cp|cpSync|symlink|symlinkSync|createWriteStream|truncate|truncateSync)\s*\(/,
-    "writes or deletes files during the build",
+    /\brequire\s*\(|\bcreateRequire\b|\bglobalThis\s*\[|\bprocess\s*\.\s*(?:binding|dlopen|getBuiltinModule)\b|\bgetBuiltinModule\s*\(/,
+    "loads modules or globals indirectly",
   ],
-  [/\brequire\s*\(|\bcreateRequire\b|\bglobalThis\s*\[|\bprocess\s*\.\s*(?:binding|dlopen)\b/, "loads modules or globals indirectly"],
 ];
 
+/**
+ * Human-only code that agent-written tests may not import, mock or read: a test of human-only
+ * code is human-only (and an import is how a build-time test would reach it).
+ * Matched on the repo-relative path a string literal resolves to.
+ */
+const HUMAN_ONLY_TARGET =
+  /^(?:netlify|scripts|supabase|knowledge|sw|\.claude|\.github)(?:\/|$)|^src\/(?:shared|auth|pages\/console)(?:\/|$)|^src\/lib\/supabase(?:\.[cm]?[jt]s)?$|^src\/sw-register(?:\.[cm]?[jt]s)?$/i;
+const HUMAN_ONLY_FRAGMENT =
+  /(?:^|\/)(?:netlify|scripts)\/|(?:^|\/)src\/(?:shared|auth|pages\/console)(?:\/|$)|(?:^|\/)src\/lib\/supabase\b|(?:^|\/)src\/sw-register\b/i;
+const STRING_LITERAL = /(["'`])((?:(?!\1)[^\\\n])*)\1/g;
+
+function reachesHumanOnlyCode(text: string, path: string): boolean {
+  const dir = posix.dirname(path);
+  for (const m of text.matchAll(STRING_LITERAL)) {
+    const s = m[2] ?? "";
+    if (s.length === 0 || s.length > 300) continue;
+    if (HUMAN_ONLY_FRAGMENT.test(s)) return true;
+    let target: string | null = null;
+    if (s.startsWith("./") || s.startsWith("../") || s === "." || s === "..") target = posix.normalize(posix.join(dir, s));
+    else if (s.startsWith("/") && !s.startsWith("//")) target = posix.normalize(s.slice(1)); // Vite root-relative
+    if (target !== null && HUMAN_ONLY_TARGET.test(target)) return true;
+  }
+  return false;
+}
+
 const PROSE_FILE = /\.(md|markdown|txt)$/i;
+/** Files that run: JS/TS (any flavour), plus HTML and SVG because they can hold scripts. */
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|html?|svg)$/i;
+const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i;
 const TEST_FILE = /^tests\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 const TEST_SPEC_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
 /**
  * Returns the reasons a file's content is refused (empty array = no flags).
- * Pass the path so prose files are only checked for secrets and test files also get the test
- * rules. Without a path every code rule applies (the strict default).
+ * - Every file: secret flags.
+ * - Code files (.js/.ts/.jsx/.tsx/.mjs/.cjs/.mts/.cts, .html, .svg): code flags. JSON, CSS, prose,
+ *   manifests and images get the secret flags only.
+ * - Test code files (under tests/ or *.test.* / *.spec.*): test flags, the human-only import flag,
+ *   fs-write flags, the "no assertions" flag.
+ * Without a path every code rule applies (the strict default).
  */
 export function contentFlags(text: string, path?: string): string[] {
-  const rules: (readonly [RegExp, string])[] = [...SECRET_FLAGS];
-  if (path === undefined || !PROSE_FILE.test(path)) rules.push(...CODE_FLAGS);
-  if (path !== undefined && TEST_FILE.test(path)) rules.push(...TEST_FLAGS);
-  const flags = rules.filter(([r]) => r.test(text)).map(([, why]) => why);
-  if (
-    path !== undefined &&
-    TEST_SPEC_FILE.test(path) &&
-    !/\bexpect\s*\(|\bassert\b|\bexpectTypeOf\s*\(/.test(text)
-  ) {
-    flags.push("test file has no assertions");
+  const isCode = path === undefined || CODE_FILE.test(path);
+  const isTest = path !== undefined && SCRIPT_FILE.test(path) && TEST_FILE.test(path);
+  const flags = SECRET_FLAGS.filter(([r]) => r.test(text)).map(([, why]) => why);
+  if (!isCode) return flags;
+
+  for (const [r, why] of CODE_FLAGS) if (r.test(text)) flags.push(why);
+  if ((isTest ? FETCH_TEST_RE : FETCH_EXTERNAL[0]).test(text)) flags.push(FETCH_EXTERNAL[1]);
+
+  if (isTest && path !== undefined) {
+    for (const [r, why] of TEST_FLAGS) if (r.test(text)) flags.push(why);
+    if (FS_MEMBER_CALL.test(text) || (FS_IMPORTED.test(text) && FS_BARE_CALL.test(text))) flags.push(FS_REASON);
+    if (reachesHumanOnlyCode(text, path)) {
+      flags.push("test imports or reads human-only code (netlify/, scripts/, src/shared/, src/auth/, src/lib/supabase, sw/)");
+    }
+    if (TEST_SPEC_FILE.test(path) && !/\bexpect\s*\(|\bassert\b|\bexpectTypeOf\s*\(/.test(text)) {
+      flags.push("test file has no assertions");
+    }
   }
   return flags;
 }
@@ -299,7 +376,10 @@ export function checkProposal(proposal: unknown): ProposalCheck {
       continue;
     }
     if (action === "delete") {
-      if (f.content !== undefined) errors.push({ code: "bad_content", path, reason: "delete must not carry content" });
+      // Absent or null both mean "no content" (the stored record may serialise it either way).
+      if (f.content !== undefined && f.content !== null) {
+        errors.push({ code: "bad_content", path, reason: "delete must not carry content" });
+      }
       if (TEST_FILE.test(path)) errors.push({ code: "deletes_test", path, reason: "deleting tests is human-only" });
       continue;
     }
