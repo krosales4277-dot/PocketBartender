@@ -17,6 +17,11 @@ export const WRITE_MUST_DENY: readonly string[] = [
   "src/lib/ingredients.ts",
   "src/data/classic-picks.ts",
   "SRC/lib/Match.ts",
+  // …and their tests (plus reasons.test.ts: reasons.ts calls match.ts scoring)
+  "tests/unit/match.test.ts",
+  "tests/unit/ingredients.test.ts",
+  "tests/unit/classic-picks.test.ts",
+  "tests/unit/reasons.test.ts",
   // CLAUDE.md human-only list
   "netlify/functions/vision.mts",
   "netlify/functions/_shared/models.ts",
@@ -59,7 +64,8 @@ export const WRITE_MUST_ALLOW: readonly string[] = [
   "src/data/glossary.ts",
   "src/styles/app.css",
   "public/manifest.webmanifest",
-  "tests/unit/match.test.ts",
+  "tests/unit/bar.test.ts",
+  "src/lib/reasons.ts",
   "docs/README.md",
   "index.html",
 ];

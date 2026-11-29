@@ -36,10 +36,9 @@ describe("checkPath: allowed paths", () => {
     "src/styles/app.css",
     "public/icons/icon-192.png",
     "public/manifest.webmanifest",
-    "tests/unit/match.test.ts",
+    "tests/unit/bar.test.ts",
+    "src/lib/reasons.ts", // reasons.ts stays editable (no function imports it); only its test is human-only
     "tests/fixtures/cocktaildb/margarita.json",
-    "tests/unit/reasons.test.ts",
-    "tests/unit/classic-picks.test.ts",
     "tests/unit/matcher-helpers.test.ts", // "match" is not a human-only prefix
     "tests/e2e/home.spec.ts",
     "docs/qa/phase-2.md",
@@ -543,7 +542,7 @@ describe("contentFlags", () => {
     const pass: [string, string][] = [
       ["src/views/home.ts", 'import { h } from "preact";\nexport function Home(){ const el=document.createElement("div"); el.textContent="hi"; return el; }'],
       ["src/lib/score-helpers.ts", "export const score = (a:number)=>a*2;"],
-      ["tests/unit/match.test.ts", 'import { it, expect, vi } from "vitest";\nit("x",()=>{ globalThis.fetch = vi.fn(); expect(1).toBe(1); });'],
+      ["tests/unit/bar.test.ts", 'import { it, expect, vi } from "vitest";\nit("x",()=>{ globalThis.fetch = vi.fn(); expect(1).toBe(1); });'],
       ["tests/unit/fetch-mock.test.ts", 'import { it, expect, vi } from "vitest";\nconst f = vi.fn(()=>fetch("https://example.test/x"));\nit("x",()=>{ expect(1).toBe(1); });'],
       ["tests/unit/truncate.test.ts", 'import { it, expect } from "vitest";\nimport { truncate } from "../../src/lib/text";\nit("cuts",()=>{ expect(truncate("abcdef",3)).toBe("ab…"); });'],
       ["tests/unit/dom.test.ts", 'import { it, expect } from "vitest";\nit("renders",()=>{ const d=document.createElement("div"); expect(d.innerHTML).toBe(""); });'],
@@ -701,7 +700,7 @@ describe("checkProposal", () => {
   });
 
   it("rejects deleting tests", () => {
-    expect(codes({ files: [{ path: "tests/unit/match.test.ts", action: "delete" }] })).toEqual(["deletes_test"]);
+    expect(codes({ files: [{ path: "tests/unit/bar.test.ts", action: "delete" }] })).toEqual(["deletes_test"]);
     expect(codes({ files: [{ path: "src/lib/match.test.ts", action: "delete" }] })).toEqual(["deletes_test"]);
     expect(codes({ files: [{ path: "tests/fixtures/x.json", action: "delete" }] })).toEqual(["deletes_test"]);
   });
@@ -721,7 +720,14 @@ describe("checkPath: files the Netlify Functions import (B4)", () => {
     expect(denyReason("src/lib/match.ts")).toBe("code the Netlify Functions import is human-only (B4)");
     expect(denyReason("src/data/classic-picks.ts")).toBe("code the Netlify Functions import is human-only (B4)");
   });
-  it.each(["src/lib/match-ui.ts", "src/lib/ingredients-list.ts", "src/data/classic-picks.json", "src/lib/match.tsx"])("still allows the neighbour %s", (p) => {
+  it.each(["tests/unit/match.test.ts", "tests/unit/ingredients.test.ts", "tests/unit/classic-picks.test.ts", "tests/unit/reasons.test.ts", "tests/unit/Match.test.ts", "tests/unit/reasons.spec.ts"])(
+    "denies the test of human-only code %s",
+    (p) => {
+      expect(checkPath(p)).toBe("denied path");
+      expect(denyReason(p)).toBe("tests of human-only code are human-only");
+    },
+  );
+  it.each(["src/lib/match-ui.ts", "tests/unit/matcher-helpers.test.ts", "tests/unit/reasons-copy.test.ts", "src/lib/ingredients-list.ts", "src/data/classic-picks.json", "src/lib/match.tsx"])("still allows the neighbour %s", (p) => {
     expect(checkPath(p)).toBeNull();
   });
 });

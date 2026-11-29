@@ -91,6 +91,9 @@ const WRITE_DENY: readonly (readonly [RegExp, string])[] = [
     /^tests\/unit\/(?:auth|github|claude|agents|model|budget|contracts|routes|cocktaildb|allowlist|site-config|secrets|csp|sw-routing|build-checks|tree-clean|check-)[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$/i,
     "tests of human-only code are human-only",
   ],
+  // Tests of the B4 files (and reasons.ts, which calls match.ts scoring) are human-only too: an agent
+  // could otherwise weaken the tests of code it can no longer edit. Exact names; reasons.ts stays editable.
+  [/^tests\/unit\/(?:match|ingredients|classic-picks|reasons)\.(?:test|spec)\.[cm]?[jt]sx?$/i, "tests of human-only code are human-only"],
 ];
 
 /** Characters allowed in a path after the other checks: ASCII letters, digits, `.`, `_`, `-`, `/`. */
