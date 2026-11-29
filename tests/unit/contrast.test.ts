@@ -208,8 +208,15 @@ describe("token file structure", () => {
     const rm = block("@media (prefers-reduced-motion: reduce)");
     for (const k of ["--dur-fast", "--dur-base", "--dur-slow", "--dur-spin", "--dur-shimmer"]) expect(rm).toMatch(new RegExp(`${k}: 0ms`));
   });
-  it("tab bar label size is capped by the viewport", () => {
-    expect(css).toMatch(/--tabbar-label-size:\s*min\(var\(--text-caption2\),\s*3\.2vw\)/);
+  it("tab bar label size is capped by the viewport and has a 10 px floor", () => {
+    expect(css).toMatch(/--tabbar-label-size:\s*max\(0\.625rem,\s*min\(var\(--text-caption2\),\s*3\.2vw\)\)/);
+  });
+  it("--glass-clear-fg is white in :root and follows the text colour in every opaque fallback (CanvasText when forced)", () => {
+    expect(block(":root {")).toMatch(/--glass-clear-fg:\s*#fff;/);
+    for (const start of ["@supports not", "@media (prefers-reduced-transparency: reduce)", "@media (prefers-contrast: more)"]) {
+      expect(block(start), start).toContain("--glass-clear-fg: var(--color-text)");
+    }
+    expect(block("@media (forced-colors: active)")).toContain("--glass-clear-fg: CanvasText");
   });
 });
 
@@ -218,5 +225,10 @@ describe("clear glass (icon-only controls over photos)", () => {
     const bg = over(dark.get("--glass-dim")!, WHITE);
     const glass = over(dark.get("--glass-clear-bg")!, bg);
     expect(ratio(WHITE, glass)).toBeGreaterThanOrEqual(3);
+  });
+  it("opaque fallbacks: --color-text on raised surface >= 4.5:1 in both themes (the icon colour once glass is opaque)", () => {
+    for (const t of [dark, light]) {
+      expect(ratio(t.get("--color-text")!, t.get("--color-surface-raised")!)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

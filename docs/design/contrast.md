@@ -22,7 +22,7 @@ Source of truth: `src/styles/tokens.css`. Checked by `tests/unit/contrast.test.t
 | **NEW** toggle: off thumb (muted) on raised track; on thumb vs on track | 3:1 | pass | pass | |
 | **NEW** score ring colours (success, warn, muted) on surface and raised; number on raised | 3:1 / 4.5:1 | pass | pass | |
 | **NEW** status icons (success, warn, danger, aqua, coral) on raised | 3:1 | pass | pass (lowest: coral 4.48) | |
-| **NEW** "Continue with Google" label on its fill; its outline on thick glass | 4.5:1 / 3:1 | pass | pass (outline 3.8 over black) | Google colours are from memory, UNVERIFIED |
+| **NEW** "Continue with Google" label on its fill; its outline on thick glass | 4.5:1 / 3:1 | pass | pass (outline 3.8 over black) | Google button colours per Google's guidelines (Juno, 2026-11-29) |
 | **NEW** toast text (`--color-text`) on regular glass over white and black (action uses text colour + underline) | 4.5:1 | pass | pass | |
 | white icon on clear glass over 55 % dim over a white photo | 3:1 | pass | n/a (same) | |
 | Opaque fallbacks (surface, raised surface) | 4.5:1 | pass | pass | |

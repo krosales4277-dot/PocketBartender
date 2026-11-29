@@ -38,7 +38,7 @@ export interface AuthSheet {
 }
 
 const TITLES: Record<AuthMode, string> = {
-  "sign-in": "Sign in",
+  "sign-in": COPY.signIn,
   "sign-up": "Create account",
   reset: "Reset password",
   resend: COPY.confirmTitle,
@@ -60,6 +60,17 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
   const root = h("div", { class: "auth-sheet" });
   el.replaceChildren(root);
   const lock = busyLock(root);
+  // Unlock for a Google round trip in flight. If the person comes Back from Google, the browser may restore this
+  // page from the back/forward cache with the button still locked on "Opening Google…" (Wren M1): pageshow with
+  // persisted = true is that restore, so we unlock. Removed in destroy().
+  let googleUnlock: (() => void) | null = null;
+  const onPageShow = (e: PageTransitionEvent) => {
+    if (!e.persisted || !googleUnlock) return;
+    const unlock = googleUnlock;
+    googleUnlock = null;
+    unlock();
+  };
+  window.addEventListener("pageshow", onPageShow);
 
   function header(title: string): HTMLElement[] {
     const nodes: HTMLElement[] = [];
@@ -75,7 +86,7 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
   function render(focus: boolean): void {
     if (destroyed) return;
     if (!auth) {
-      root.replaceChildren(...header("Sign in"), h("p", { class: "auth-body" }, COPY.notConfigured));
+      root.replaceChildren(...header(TITLES["sign-in"]), h("p", { class: "auth-body" }, COPY.notConfigured));
       if (focus) root.querySelector<HTMLElement>(".auth-title")?.focus();
       return;
     }
@@ -109,10 +120,12 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
     rememberNext(window.sessionStorage, opts.returnTo ?? window.location.pathname + window.location.search);
     // Locked until the browser leaves for Google; unlocked again only if starting the round trip failed.
     const unlock = lock.lock(btn, COPY.googleOpening);
+    googleUnlock = unlock;
+    const failed = () => { googleUnlock = null; unlock(); live.say(COPY.googleFailed, "error"); };
     // Default scopes only; we never use Google's own tokens. The browser navigates away on success.
     void a.signInWithOAuth({ provider: "google", options: { redirectTo: redirectUrl(origin(), "callback") } })
-      .then(({ error }) => { if (error) { unlock(); live.say(COPY.googleFailed, "error"); } })
-      .catch(() => { unlock(); live.say(COPY.googleFailed, "error"); });
+      .then(({ error }) => { if (error) failed(); })
+      .catch(failed);
   }
 
   function googleRow(live: LiveRegion, a: AuthClient): HTMLElement[] {
@@ -123,7 +136,7 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
   function signInBody(a: AuthClient, live: LiveRegion, reauth: boolean): HTMLElement[] {
     const emailF = field({ label: "Email", type: "email", autocomplete: "email", value: email, readOnly: reauth && !!email });
     const passF = field({ label: "Password", type: "password", autocomplete: "current-password" });
-    const submit = button("Sign in", "btn btn-primary auth-wide", "submit");
+    const submit = button(COPY.signIn, "btn btn-primary auth-wide", "submit");
     const resend = button("Resend link", "btn btn-secondary auth-wide");
     resend.hidden = true;
     const form = h("form", { class: "auth-form", novalidate: true }, emailF.wrap, passF.wrap, submit, resend);
@@ -150,7 +163,7 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
           passF.input.value = "";
           opts.onSignedIn?.(data.session);
         })
-        .catch((e: unknown) => { unlock(); showError(messageForError(e, online(), "sign-in"), {}, live); });
+        .catch((e: unknown) => { unlock(); showError(messageForError(e, online(), reauth ? "reauth" : "sign-in"), {}, live); });
     });
 
     // For reauth, prefill the signed-in email so the person only types the password.
@@ -276,6 +289,11 @@ export function mountAuth(el: HTMLElement, opts: MountAuthOptions = {}): AuthShe
   render(false);
   return {
     setMode,
-    destroy() { destroyed = true; el.replaceChildren(); },
+    destroy() {
+      destroyed = true;
+      googleUnlock = null;
+      window.removeEventListener("pageshow", onPageShow);
+      el.replaceChildren();
+    },
   };
 }

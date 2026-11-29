@@ -8,8 +8,10 @@ Names only. Never write values here. Set in Netlify: Site configuration, Environ
 | `GITHUB_TOKEN` | Functions | Production only | Yes | proposal Approve, console `read_file` (D8 #9) | Fine-grained PAT, this repo only, Contents read/write, no Workflows or PRs (D2). Rotate every 30-90 days |
 | `GITHUB_REPO` | Functions | All | No | Approve, `read_file` | Changes only if the repo moves |
 | `GITHUB_BRANCH` | Functions | All (Production `main`) | No | Approve, `read_file` | n/a |
-| `COCKTAILDB_API_KEY` | Functions | All (`1` is the free test key; Premium key in Production) | Yes in Production | drinks proxy | When the Premium key is reissued |
-| `DAILY_TOKEN_BUDGET` | Functions | All | No | cost guard on every Claude route. **Required**: missing or invalid makes the Claude routes answer 503 `budget_not_configured` (fail closed) | Tune after the monthly usage check |
+| `COCKTAILDB_API_KEY` | Functions | All (`1` is the free test key; Premium key in Production) | Yes in Production | drinks proxy. **The free key returns thin results** (small filter lists, no "popular" picks); a **Premium key is recommended before a public launch** | When the Premium key is reissued |
+| `DAILY_TOKEN_BUDGET` | Functions | All | No | cost guard on every Claude route. **Required**: missing or invalid makes the Claude routes answer 503 `budget_not_configured` (fail closed). Per-user daily limits are fixed in code (`USER_DAILY_LIMITS`): vision 30, console messages 200, proposals 20 | Tune after the monthly usage check |
+| `CONSOLE_ENABLED` | Functions | Production (and any preview you want the console on) | No | every `/api/console/*` function. **Unset = off**: only the exact value `true` turns it on, and the check runs before auth | Switch off to disable the console at once (then redeploy) |
+| `CONSOLE_APPROVE_ENABLED` | Functions | Production | No | Approve only. **Unset = off**: only the exact value `true` turns it on. Turn it on **only after the sandboxed test run (C-1a, `docs/runbooks/build-sandbox.md`) is merged and `security-expert` has signed off** | Switch off to stop all commits from the console (then redeploy) |
 | `SUPABASE_URL` | Builds + Functions | All | No | every function; `scripts/write-csp.mjs` (CSP origin) | Changes only with a new Supabase project |
 | `SUPABASE_PUBLISHABLE_KEY` | Builds + Functions | All | No (public by design) | every function | Rotate in Supabase if abused, update all four Supabase vars, redeploy |
 | `VITE_SUPABASE_URL` | Builds | All | No | browser bundle (`src/lib/supabase.ts`); `write-csp.mjs` falls back to it | Same value as `SUPABASE_URL` |
@@ -24,6 +26,8 @@ Names only. Never write values here. Set in Netlify: Site configuration, Environ
 - Never set `ANTHROPIC_BASE_URL`. `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` were removed by D7.
 - **No `INTERNAL_JOB_SECRET`**: there are no background jobs in v1 (D8). Do not create it.
 - **Never set `GITHUB_API_URL` or `ANTHROPIC_BASE_URL` on Netlify.** Both redirect where a secret is sent. The code fixes the base URLs; `GITHUB_API_URL` is a test-only override honoured under `netlify dev` on loopback hosts only.
+- **Staged release of the console:** (1) deploy with both switches unset; (2) set `CONSOLE_ENABLED=true`, check chat and proposals as `super_admin` with Approve still off; (3) after C-1a is merged and Vera signs off, set `CONSOLE_APPROVE_ENABLED=true`. Each step is one variable change plus a new deploy; undo by deleting the variable and redeploying.
+- **The test step is sandboxed** (`npm test` runs Vitest under Node's permission model and fingerprints `node_modules`). Never put a secret in the Builds scope; see `docs/runbooks/build-sandbox.md` for why network is not covered.
 - **No secret gets the Builds scope.** `ANTHROPIC_API_KEY`, `GITHUB_TOKEN` and `COCKTAILDB_API_KEY` (Production) are Functions-only: the build runs agent-written tests, so anything in the build scope is visible to them.
 - **Set a monthly spend limit in the Claude Console** (Settings, Limits) before turning on the console chat or vision in Production (D8 #13). `DAILY_TOKEN_BUDGET` is the second guard, not the first.
 - The build fails if `VITE_SUPABASE_PUBLISHABLE_KEY` or `SUPABASE_PUBLISHABLE_KEY` (whichever are set) is not a publishable key (`sb_publishable_...`, or a legacy JWT whose role is `anon`), or if the two differ. A service-role or secret key is rejected by name only; the value is never printed.
@@ -37,5 +41,5 @@ Names only. Never write values here. Set in Netlify: Site configuration, Environ
 
 1. Netlify, Site configuration, Environment variables, edit the value. For secrets, tick "Contains secret values" and scope to Functions.
 2. Deploys, Trigger deploy, "Deploy site".
-3. Check: the deploy log shows `check:keys: ok`, `check:model-ids: ... clean`, `write-csp:`, `check:secrets: ... clean` and `check:tree-clean: working tree clean`; the signed-in feature works.
+3. Check: the deploy log shows `test:sandboxed: tests passed, node_modules unchanged`, `check:keys: ok`, `check:model-ids: ... clean`, `write-csp:`, `check:secrets: ... clean` and `check:tree-clean: working tree clean`; the signed-in feature works.
 4. Undo: restore the old value, redeploy. For a leaked secret, revoke it at the provider first.

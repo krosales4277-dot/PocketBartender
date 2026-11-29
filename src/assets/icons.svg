@@ -9,7 +9,6 @@
     all colour and size comes from CSS classes.
     Filled variants (icon-heart-fill) use fill="currentColor".
     Spinner: rotate with a CSS class using animation-duration: var(--dur-spin); under reduced motion the duration is 0 and the arc stays still.
-    The Google "G" (icon-google-g) is multicolour on purpose; see the note at its symbol.
   -->
   <!-- This file stays CSS-free (works under style-src 'self'); icons are styled from app CSS. -->
 

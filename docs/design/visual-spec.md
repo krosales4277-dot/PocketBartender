@@ -54,7 +54,7 @@ Regular glass bar, `--header-height`, sticky, safe-area top padding. **Back, tit
 |---|---|
 | Default | Glass, `--glass-edge`, gold hairline `--deco-rule` 1 px under it |
 | Scrolled | Shadow fades from none to `--glass-shadow` (150 ms) |
-| Over a photo (recipe) | Back and Help are icon-only **clear glass** over `--glass-dim` (white icons, 3:1 measured); bar itself transparent until the photo scrolls away, then regular glass and the title fades in. **Favourite moves onto the photo** (4.7), not the header |
+| Over a photo (recipe) | Back and Help are icon-only **clear glass** over `--glass-dim` (white icons, 3:1 measured); the header itself uses regular glass always (decision: the shipped build stays; no transparent-until-scrolled bar, so the title never needs to fade in). **Favourite moves onto the photo** (4.7), not the header |
 | Offline | The offline banner (4.14) sits directly under the header; the header itself does not change |
 | Console chat / proposal | Same header; Back goes to Agents list or chat |
 | Fallback | Opaque surface |
@@ -89,7 +89,7 @@ Pill, `--target-min` high, `--weight-semibold`. Icon-only buttons need an access
 | Aqua ("Use these ingredients") | `--color-accent-2` bg, `--color-on-accent-2` label; never next to a primary on the same screen |
 | Destructive | secondary look, `--color-danger` label, `trash` icon; confirm in a sheet |
 | Icon-only on photo | Clear glass over dim, white icon, 3:1 |
-| Continue with Google | `--google-bg`, `--google-fg`, 1 px `--google-border`, pill, min 44 high, `icon-google-g` 20 px (multicolour, aria-hidden) then "Continue with Google" with 12 px gap, label semibold. Top of the sign-in sheet. Hover: `filter: brightness(.97)` |
+| Continue with Google | `--google-bg`, `--google-fg`, 1 px `--google-border`, pill, min 44 high, official `src/auth/google-g.png` as `<img>` 20 px (`alt=""`, never recoloured) then "Continue with Google" with 12 px gap, label semibold. Top of the sign-in sheet. Hover: `filter: brightness(.97)` |
 States for every kind: default, hover, pressed, focus-visible, disabled, loading, error (the error shows in a message next to it, not in the button). Forced colours: 1 px transparent border on all kinds.
 
 ### 4.4 Segmented control (Home "This week | This month", Favourites "All | Alcoholic | Non-alcoholic")
@@ -102,7 +102,7 @@ A **radio group**, not tabs and not toggle buttons.
 * Changing the option announces the result in a polite live region (Wren's `home.fav.announce.*`); focus stays on the control.
 
 ### 4.5 Toggle and checkbox
-**Toggle (switch)** (e.g. "Mocktails only by default"): native `<input type="checkbox" role="switch">`; the whole row is the label, min 48 high. Track 51 x 31, thumb 27.
+**Toggle (switch)** (e.g. "Mocktails only by default"): native `<input type="checkbox" role="switch">`; the whole row is the label, min 48 high. Track 51 x 31, thumb 27. This is a **custom switch** (native checkbox with `appearance: none`, drawn track and thumb), sized 51 x 31 to match the iOS switch; it is not the browser's default control, so the track needs its own `--color-border-strong` outline (3:1) and the thumb must stay visible in forced colours (see the forced-colours rules in section 6).
 | State | Off | On |
 |---|---|---|
 | Track | `--color-surface-raised`, 1.5 px `--color-border-strong` | `--color-accent` |
@@ -354,7 +354,7 @@ Replaces the hero in place (same page, focus moves to the status text). Solid ca
 | Tabs | `icon-home`, `icon-camera`, `icon-bottle`, `icon-heart`, `icon-cog` |
 | Chat, proposals | `icon-send`, `icon-stop`, `icon-file`, `icon-clock`, `icon-edit` |
 | Toast actions | `icon-undo`, `icon-refresh` |
-| Google | `icon-google-g` (multicolour). **UNVERIFIED geometry**: reproduced from memory because developers.google.com was unreachable; replace with Google's downloaded official SVG before release (comment in the sprite file) |
+| Google | Not in the sprite. Use Google's official asset `src/auth/google-g.png` as `<img>`, 20 px, `alt=""`, never recoloured (verified per Google's guidelines by Juno, 2026-11-29) |
 Usage: `<svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#icon-help"/></svg>`. The sprite file must be in the service-worker precache (offline). If Kit prefers, paste the sprite inline once and use `href="#icon-help"`; both work under CSP `'self'`.
 
 ## 5. Motion
@@ -362,9 +362,16 @@ Usage: `<svg class="icon" aria-hidden="true" focusable="false"><use href="/asset
 **Reduced motion: instant swap.** The tokens set every duration to 0, so transitions and animations resolve at once with no fade, slide, zoom or spring (this matches the tokens, which supersede the old "fade 150 ms" line). Also remove: card photo zoom, parallax, caret blink, skeleton shimmer (flat block), chevron rotation, thumb slide. The spinner keeps a static arc. Do not rely on motion to convey a state change (a new status line, check icon or word always appears).
 
 ## 6. Hand-off notes for implementation
-* Use tokens only; no raw colours (the Google button and the Google "G" are the only brand exceptions). New tokens this round: `--color-border-strong`, `--scrim`, `--google-bg/-fg/-border`, `--icon-s/-m/-l`, `--tabbar-label-size`, `--scroll-pad-top`, `--scroll-pad-bottom`, `--toast-clearance`, `--banner-clearance`, `--actionbar-height`, `--dur-spin`, `--dur-shimmer`, and the `forced-colors` mapping block.
+* Use tokens only; no raw colours (the Google button and Google's official "G" asset are the only brand exceptions; `--glass-clear-fg: #fff` is the one allowed raw white). New tokens this round: `--glass-clear-fg` (icon colour on clear glass, white over the dim layer; `var(--color-text)` in the opaque fallbacks, `CanvasText` in forced colours; Kit uses it for every icon-only clear-glass control), `--color-border-strong`, `--scrim`, `--google-bg/-fg/-border`, `--icon-s/-m/-l`, `--tabbar-label-size`, `--scroll-pad-top`, `--scroll-pad-bottom`, `--toast-clearance`, `--banner-clearance`, `--actionbar-height`, `--dur-spin`, `--dur-shimmer`, and the `forced-colors` mapping block.
 * `app.css` changes for Kit: `html { scroll-padding-top: var(--scroll-pad-top); scroll-padding-bottom: calc(var(--scroll-pad-bottom) + env(safe-area-inset-bottom)) }`; `.tabbar a` `font-size: var(--tabbar-label-size)` and the 320 px rules in 4.2; `.toast` per 4.15 (the old `.toast` is a persistent banner look; keep it for "Update available" if desired but follow the action rule); inputs and outlines move from `--color-border` to `--color-border-strong`; `.badge` is replaced by 4.10 and 4.16.
 * Theme: default follows the OS; Settings sets `data-theme="light|dark"` on `<html>` (removed for "System"). Both manual blocks now carry atmosphere and sunburst too (before, a forced theme kept the other theme's gradient).
+* **Forced colours (`@media (forced-colors: active)`), component rules for Kit.** Tokens already map to system colours; these rules cover what tokens cannot:
+  * Hero (Home pick, recipe photo header): any text over the photo moves onto a `Canvas` panel with a 1 px `CanvasText` border; the sunburst and gradients are gone, so no meaning may live in them.
+  * Drink card: `border: 1px solid CanvasText` (the transparent border becomes visible), no shadow; the focus ring is `outline: 3px solid Highlight`.
+  * Tab bar: `Canvas` background, `border-top: 1px solid CanvasText`; the selected tab is shown by `Highlight` text plus a 2 px `Highlight` top bar (not by tint or pill fill) and keeps `aria-current="page"`; labels stay `CanvasText`.
+  * Focus ring: `outline: 3px solid Highlight; outline-offset: 2px` everywhere (never `box-shadow`); progress rings and the spinner use `stroke: CanvasText` with the active arc in `Highlight`.
+  * Switch: track `border: 1px solid CanvasText`, thumb `forced-color-adjust: none; background: CanvasText` (on) / `Canvas` with a `CanvasText` border (off), so on and off differ by thumb position and the check, not colour.
+  * Icon-only clear-glass buttons: `--glass-clear-fg` is `CanvasText` on a `Canvas` fill with a 1 px `CanvasText` border.
 * Do not use `--color-link` on regular or clear glass. Links live on solid surfaces, thick glass and the footer row.
 
 ## 7. `src/auth/auth.css` changes for Juno (J1 to J9)
@@ -372,7 +379,7 @@ Juno applies these in Round B. Names refer to the current file. Tokens only; no 
 * **J1 Inputs:** `.auth-input { border: 1px solid var(--color-border-strong); min-height: 48px; }` (was `--color-border`, 1.5:1 outline). Hover `border-color: var(--color-text-muted)`. `.auth-input[aria-invalid="true"] { border: 2px solid var(--color-danger); }`.
 * **J2 Focus:** `.auth-input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; border-color: var(--color-focus); }`; keep the same ring on `.auth-link-btn` and `.auth-wide` (already there).
 * **J3 Links:** `.auth-link-btn { color: var(--color-link); text-decoration: underline; text-underline-offset: 0.15em; }` (sheet is thick glass, link colour is allowed and tested). Hover: `color: var(--color-text)`.
-* **J4 Google button:** add `.auth-google { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); width: 100%; min-height: var(--target-min); padding: 0 var(--space-5); font: inherit; font-weight: var(--weight-semibold); color: var(--google-fg); background: var(--google-bg); border: 1px solid var(--google-border); border-radius: var(--radius-pill); cursor: pointer; }` with a leading `<svg class="icon-google" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#icon-google-g"/></svg>` sized 20 px (`.icon-google { width: 20px; height: 20px; }`), label "Continue with Google", first control in the sheet. Pressed `transform: scale(0.97)`; focus ring as J2; `@media (hover: hover) { .auth-google:hover { filter: brightness(.97); } }`.
+* **J4 Google button:** add `.auth-google { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); width: 100%; min-height: var(--target-min); padding: 0 var(--space-5); font: inherit; font-weight: var(--weight-semibold); color: var(--google-fg); background: var(--google-bg); border: 1px solid var(--google-border); border-radius: var(--radius-pill); cursor: pointer; }` with a leading `<img class="icon-google" src="/src/auth/google-g.png" alt="" width="20" height="20">` (Google's official asset, 20 px, never recoloured; `.icon-google { width: 20px; height: 20px; }`), label "Continue with Google", first control in the sheet. Pressed `transform: scale(0.97)`; focus ring as J2; `@media (hover: hover) { .auth-google:hover { filter: brightness(.97); } }`.
 * **J5 Divider:** keep `.auth-divider` as is (the lines are decorative, so `--color-border` stays); the "or" stays `--color-text-muted` (4.5:1 on thick glass, tested).
 * **J6 Field errors:** `.auth-field-error { display: flex; gap: var(--space-2); align-items: flex-start; }` with a leading `icon-alert` (16 px, aria-hidden) so the error is never colour alone; keep `aria-describedby`.
 * **J7 Status:** `.auth-status.is-error { display: flex; gap: var(--space-2); padding: var(--space-3); border-left: 3px solid var(--color-danger); background: var(--color-surface-raised); color: var(--color-text); border-radius: var(--radius-s); }` with `icon-alert`; add `.auth-status.is-ok` with `border-left-color: var(--color-success)` and `icon-check`. Text is `--color-text` (the colour is the border and icon only).

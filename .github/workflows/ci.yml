@@ -1,5 +1,6 @@
 # CI for every push and pull request. Human-only file (not editable from the Agent Console).
-# Same checks as the Netlify build (npm run build = lint + typecheck (app, functions, sw, node) + unit tests +
+# Same checks as the Netlify build (npm run build = lint + typecheck (app, functions, sw, node) + sandboxed unit tests
+# (Node permission model, node_modules integrity check) + guard meta-tests +
 # supabase key check + vite build + SW + model-ID check + CSP step + secret scans + tree-clean guard), plus the
 # RLS proof on a throwaway PostgreSQL, a build with a placeholder Supabase project ref, and Playwright E2E + axe
 # on phone viewports against the built site served with the real _headers.

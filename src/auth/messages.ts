@@ -5,6 +5,7 @@
 export const MIN_PASSWORD_LENGTH = 8; // must match Supabase → Auth → Providers → Email → minimum length (runbook)
 
 export const COPY = {
+  signIn: "Sign in", // sheet title, submit label and the landing pages' Sign in action (one string, Wren L1)
   notConfigured: "Sign-in isn't set up yet. You can still use everything that doesn't need an account.",
   reasonGeneric: "Sign in to continue.",
   reasonPhoto: "Sign in to read photos.",
@@ -40,10 +41,11 @@ export const COPY = {
   // A PKCE link (?code=) opened in a different browser from the one that asked for it: the code verifier
   // lives in the first browser (auth-js AuthPKCECodeVerifierMissingError). Honest: we don't know here whether
   // the email is confirmed, so we don't claim it. Sign-in says "Confirm your email first" if it isn't.
-  confirmOtherBrowser: "This link opened in a different browser. Go back to Pocket Bartender and sign in there. If your email still needs confirming, we'll offer a new link.",
-  resetOtherBrowser: "This link opened in a different browser from the one you asked from. Open it there, or ask for a new link here.",
+  confirmOtherBrowser: "This link opened in a different browser from the one you signed up in. Go back to Pocket Bartender and sign in. If we still need to confirm your email, we can send a new link.",
+  resetOtherBrowser: "This link opened in a different browser from the one you asked from. Open it in that browser, or send a new link from this browser.",
   confirmTitle: "Confirm your email",
-  resendBody: "Confirm your email first. We can send the link again.",
+  // The "Confirm your email" sheet's body line; emailNotConfirmed above stays the inline sign-in error.
+  resendBody: "Your email isn't confirmed yet. We can send the link again.",
   resetSentTitle: "Reset link sent",
   reauthTitle: "Confirm it's you",
   reauthBody: "For your safety, sign in again to approve changes.",

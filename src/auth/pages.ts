@@ -163,7 +163,11 @@ export function mountAuthPage(el: HTMLElement, opts: MountAuthPageOptions = {}):
     if (ui.text === COPY.offline || ui.text === COPY.unavailable || ui.text === COPY.tooManyTries) { retryable(ui.text, retry); return; }
     if (ui.otherBrowser) {
       if (resendMode === "reset") expired("reset", COPY.resetOtherBrowser);
-      else end(COPY.confirmOtherBrowser, "info", action("Sign in", () => sheetIn("sign-in")), homeLink());
+      else {
+        end(COPY.confirmOtherBrowser, "info", action(COPY.signIn, () => sheetIn("sign-in")), homeLink());
+        // Email links usually open outside the installed app (iPhone Mail → Safari): say this tab can go.
+        if (alive()) body.append(h("p", { class: "auth-hint" }, COPY.confirmOutside));
+      }
       return;
     }
     expired(resendMode); // invalid, used or expired: the same honest message

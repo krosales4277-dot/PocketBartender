@@ -23,7 +23,9 @@
 @media (hover: hover) { .auth-input:hover:not([readonly]) { border-color: var(--color-text-muted); } }
 .auth-input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; border-color: var(--color-focus); }
 .auth-input[readonly] { color: var(--color-text-muted); }
-.auth-input[aria-invalid="true"] { border: 2px solid var(--color-danger); }
+/* Invalid: keep the 1 px border and add a 1 px inset ring, so the field reads as a 2 px danger edge without
+   shifting the layout (Sable). */
+.auth-input[aria-invalid="true"] { border-color: var(--color-danger); box-shadow: inset 0 0 0 1px var(--color-danger); }
 .has-toggle .auth-input { padding-inline-end: 48px; }
 
 /* J9 Password toggle: 44×44 icon button at the trailing edge, eye / eye-off, aria-pressed. */
@@ -109,8 +111,7 @@
 /* Forced colours: keep every border visible and use system colours; focus stays an outline. */
 @media (forced-colors: active) {
   .auth-input, .auth-google, .auth-toggle, .auth-link-btn { border: 1px solid ButtonText; }
-  .auth-input[aria-invalid="true"] { border: 2px solid Mark; }
+  .auth-input[aria-invalid="true"] { border-color: Mark; } /* box-shadow is dropped in forced colours; the error line carries it */
   .auth-status.is-error, .auth-status.is-ok { border: 1px solid CanvasText; border-left-width: 3px; }
   .auth-spinner { border-color: CanvasText; border-top-color: Highlight; }
-  .auth-google-g { forced-color-adjust: none; }
 }

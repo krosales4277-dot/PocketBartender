@@ -37,8 +37,8 @@
   --scrim: rgb(0 0 0 / 0.45);
 
   /* "Continue with Google" button: Google's own button colours (brand exception, the only place raw brand colours are allowed).
-     Dark and light variants follow Google's branding guidelines; UNVERIFIED from here (developers.google.com was not reachable),
-     Juno re-checks against the published guidelines before release. */
+     Dark and light variants verified against Google's guidelines by Juno on 2026-11-29. The "G" itself is Google's official
+     asset (src/auth/google-g.png), never recoloured. */
   --google-bg: #131314; --google-fg: #e3e3e3; --google-border: #8e918f;
 
   /* Atmosphere: sunset glow top, aqua glow bottom, behind content only (never behind text without a surface) */
@@ -56,6 +56,9 @@
   --glass-thick-filter: blur(32px) saturate(160%);
   --glass-clear-bg: rgb(255 255 255 / 0.12);    /* ICON-ONLY controls over photos, always over --glass-dim */
   --glass-clear-filter: blur(12px);
+  /* Icon colour on clear glass. The one allowed raw white: clear glass always sits over --glass-dim (dark) in both themes, so the
+     icon stays white in light mode too. Fallback blocks below switch it to --color-text when the glass becomes an opaque surface. */
+  --glass-clear-fg: #fff;
   --glass-dim: rgb(0 0 0 / 0.55);               /* measured: 35% gave 1.93:1, 55% passes 3:1 over a white photo */
   --glass-highlight: rgb(255 255 255 / 0.12);
   --glass-border: inset 0 0 0 1px rgb(255 255 255 / 0.12);
@@ -74,7 +77,7 @@
   --header-height: 56px;
   --icon-s: 16px; --icon-m: 20px; --icon-l: 24px;       /* sprite icons (src/assets/icons.svg) */
   /* Tab bar label: follows the user's text size but is capped by the viewport so five tabs fit at 320 px and at 200 % zoom */
-  --tabbar-label-size: min(var(--text-caption2), 3.2vw);
+  --tabbar-label-size: max(0.625rem, min(var(--text-caption2), 3.2vw));   /* 10 px floor below 300 px wide */
   /* Focus is never hidden under sticky chrome (WCAG 2.4.11): html { scroll-padding: var(--scroll-pad-top) 0 var(--scroll-pad-bottom) }.
      While a toast is on screen add --toast-clearance to the bottom value. */
   --scroll-pad-top: calc(var(--header-height) + var(--space-4));
@@ -231,6 +234,7 @@
     --glass-regular-bg: var(--color-surface);
     --glass-thick-bg: var(--color-surface);
     --glass-clear-bg: var(--color-surface-raised);
+    --glass-clear-fg: var(--color-text);
     --glass-dim: rgb(0 0 0 / 0);
   }
 }
@@ -238,7 +242,7 @@
   :root, :root[data-theme] {
     --glass-regular-bg: var(--color-surface); --glass-regular-filter: none;
     --glass-thick-bg: var(--color-surface);   --glass-thick-filter: none;
-    --glass-clear-bg: var(--color-surface-raised); --glass-clear-filter: none; --glass-dim: rgb(0 0 0 / 0);
+    --glass-clear-bg: var(--color-surface-raised); --glass-clear-filter: none; --glass-clear-fg: var(--color-text); --glass-dim: rgb(0 0 0 / 0);
     --bg-atmosphere: none;
   }
 }
@@ -246,7 +250,7 @@
   :root, :root[data-theme] {
     --glass-regular-bg: var(--color-surface); --glass-regular-filter: none;
     --glass-thick-bg: var(--color-surface);   --glass-thick-filter: none;
-    --glass-clear-bg: var(--color-surface-raised); --glass-clear-filter: none; --glass-dim: rgb(0 0 0 / 0);
+    --glass-clear-bg: var(--color-surface-raised); --glass-clear-filter: none; --glass-clear-fg: var(--color-text); --glass-dim: rgb(0 0 0 / 0);
     --glass-border: inset 0 0 0 2px var(--color-text); --glass-edge: none;
     --color-border: var(--color-text); --color-border-strong: var(--color-text);
     --bg-atmosphere: none; --deco-sunburst: none;
@@ -274,7 +278,7 @@
     --google-bg: ButtonFace; --google-fg: ButtonText; --google-border: ButtonText;
     --glass-regular-bg: Canvas; --glass-regular-filter: none;
     --glass-thick-bg: Canvas;   --glass-thick-filter: none;
-    --glass-clear-bg: Canvas;   --glass-clear-filter: none; --glass-dim: transparent;
+    --glass-clear-bg: Canvas;   --glass-clear-filter: none; --glass-clear-fg: CanvasText; --glass-dim: transparent;
     --glass-highlight: transparent; --glass-border: inset 0 0 0 1px CanvasText; --glass-shadow: none; --glass-edge: none;
     --bg-atmosphere: none; --deco-sunburst: none; --deco-rule: none;
   }
