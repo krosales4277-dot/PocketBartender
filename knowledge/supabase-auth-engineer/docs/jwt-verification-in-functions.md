@@ -15,15 +15,28 @@ Source: `@supabase/auth-js` **2.119.2** `src/GoTrueClient.ts` (`getClaims`, `get
 
 ## Our rules (proven locally)
 1. Token only from `Authorization: Bearer`; never from a cookie, query string or body.
-2. Accept only `ES256`/`RS256` with a `kid` found in the project's JWKS; reject `none` and `HS*`. **The project must use asymmetric signing keys** (PENDING VERIFICATION: dashboard setting name and whether new projects default to it).
+2. Accept only `ES256`/`RS256` with a `kid` found in the project's JWKS; reject `none` and `HS*`. **The project must use asymmetric signing keys** (production uses ES256 / ECC P-256, one key in the JWKS, read from the public JWKS endpoint 2026-11-29; migrate/rotate/revoke and the 10-minute JWKS edge cache: https://supabase.com/docs/guides/auth/signing-keys, https://supabase.com/docs/guides/auth/jwts).
 3. Check `exp`, `iss === SUPABASE_URL + "/auth/v1"`, `aud` includes `authenticated`, `role === "authenticated"`, `sub` is a UUID.
-4. **Role = `public.profiles.role`**, read on every request with the caller's own token (`apikey: SUPABASE_PUBLISHABLE_KEY`, `Authorization: Bearer <token>`); RLS returns only their row. Never read a role from `user_metadata` (users can edit it, PENDING VERIFICATION of exact rules), `app_metadata` or any custom claim.
+4. **Role = `public.profiles.role`**, read on every request with the caller's own token (`apikey: SUPABASE_PUBLISHABLE_KEY`, `Authorization: Bearer <token>`); RLS returns only their row. Never read a role from `user_metadata` (users can edit it via `updateUser({ data })`), `app_metadata` or any custom claim.
 5. Fail closed: Supabase unreachable → 503, no row → 403.
 6. Approve: `super_admin` **and** latest `amr` entry with method `password` or `oauth` at most 5 minutes old; no timestamps → re-auth. Optional `aal === "aal2"` once MFA is enrolled.
 
 In production, supabase-js `getClaims(token)` (with `persistSession: false`, `autoRefreshToken: false` on the server) plus our extra checks is equivalent to the example's `verifyAccessToken` (inference). The examples avoid the dependency.
 
-## PENDING VERIFICATION (supabase.com blocked)
-* Whether `amr[].timestamp` keeps the original sign-in time across token refreshes (our step-up relies on it; QA must confirm on a real project, see `docs/05-testing-and-accessibility.md`).
-* The `method` value Supabase writes for Google sign-in (we accept `oauth`; confirm).
-* Default access-token lifetime (believed 1 hour) and whether it can be lowered on the Free plan.
+## Guards in the built code (2026-11-29)
+Names in `src/shared/contracts/endpoints.ts`; implementation `netlify/functions/_shared/auth.ts`; tests `tests/unit/auth.test.ts`.
+| Guard | Does |
+|---|---|
+| `requireUser` | token + profile; any role |
+| `requireSuperAdmin` | `requireUser` + `super_admin` |
+| `requireConsoleWrite` | request checks (`Sec-Fetch-Site`, `Origin`, `x-pb-console`) first, then `super_admin`; **no** recency needed (chat, reject) |
+| `requireRecentSuperAdmin` | `requireConsoleWrite` + sign-in at most 5 minutes old (Approve) |
+* Request checks run **before any Supabase call**; failure is **403 `csrf_failed`** (wrong method 405). A 403 `csrf_failed` is not "not allowed": the console client must not show the forbidden screen for it.
+* Console functions answer only when `CONSOLE_ENABLED` is exactly `true` (checked before auth); Approve also needs `CONSOLE_APPROVE_ENABLED=true`.
+* Other codes: 401 `reauth_required`, 403 `forbidden`/`no_profile`/`mfa_required`, 503 `auth_unavailable`.
+
+## Verified 2026-11-29 (was pending)
+Source: `docs/runbooks/supabase-setup.md` "Verification record".
+* Google sign-in is recorded in `amr` as method `oauth`, password as `password` (https://supabase.com/docs/guides/auth/jwt-fields, https://supabase.com/docs/guides/auth/auth-mfa).
+* `amr[].timestamp` survives token refresh: verified from Supabase Auth source (`CalculateAALAndAMR`; written only on sign-in and verification, never in `RefreshTokenGrant`). QA still confirms on the live project.
+* Default access-token lifetime 1 hour; do not go below 5 minutes (https://supabase.com/docs/guides/auth/sessions).

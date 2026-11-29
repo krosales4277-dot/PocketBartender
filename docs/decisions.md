@@ -34,6 +34,7 @@ Decisions made by the project lead. Newest first. Each entry says what was decid
   * **Browser auth client:** `@supabase/auth-js` (`AuthClient`) instead of `@supabase/supabase-js`, whose bundle contains the literal `sb_secret_`; the unused `@supabase/supabase-js` dependency is removed. The owner's `super_admin` grant requires a confirmed email.
   * **Google sign-in button** uses Google's "G" mark per Google's branding guidelines.
   * **Production builds without Supabase** still succeed (sign-in shows "not set up yet") until the lead finishes the Supabase runbook.
+  * **Staged release:** `CONSOLE_ENABLED` gates the Agents page; `CONSOLE_APPROVE_ENABLED` gates Approve separately (off until the sandboxed build tests, [ADR 0003](adr/0003-sandboxed-build-tests.md), are signed off by `security-expert`). Per-user daily limits: vision 30, console messages 200, proposals 20. Food pairing is v1.1. (Approved by the lead via the main session, 2026-11-29.)
 * **Supersedes:** D7 open questions 1–6 (answered above); D3/D7 second-rule question (answered: `/api/drinks/*`).
 * **Owners:** `orchestrator` (record), `mixology-expert` (1–3), `security-expert` and `supabase-auth-engineer` (4, 6–10, 12), `netlify-engineer` (5, 8), `api-integration-expert` (1), `agent-console-engineer` (9).
 

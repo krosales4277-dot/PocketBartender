@@ -1,6 +1,6 @@
 ---
 name: security-testing
-description: "Test Pocket Bartender's security controls: console auth and CSRF, path allow-list fuzzing, content flags, double-approve and background-retry idempotency, secrets in the bundle. Use when changing the console, functions or security settings, and before every release."
+description: "Test Pocket Bartender's security controls: console auth and CSRF, path allow-list fuzzing, content flags, double-approve idempotency, the build sandbox, secrets in the bundle. Use when changing the console, functions or security settings, and before every release."
 metadata:
   roster-id: S30
   owner: qa-engineer
@@ -17,8 +17,10 @@ Must pass before any release and on every change to console, functions, headers 
 - Sign-in/sign-up/reset copy is identical for known and unknown emails.
 - Allow-list fuzz (proposal **and** approve): `../netlify.toml`, `src/../.github/x.yml`, `/etc/passwd`, `src\a.ts`, `%2e%2e/x`, `SRC/a.ts`, NUL byte, 300-char path, `.claude/agents/x.md`, `package.json`, `public/_headers` → all rejected. 11 files or a 300 KB file → rejected.
 - Content with `sk-ant-`, `github_pat_`, `ghp_`, `-----BEGIN`, `process.env` → rejected.
+- Switches: `CONSOLE_ENABLED` unset → every console route off before auth; `CONSOLE_APPROVE_ENABLED` unset → Approve refused, Reject still works. Per-user limits (vision 30, messages 200, proposals 20) and a missing `DAILY_TOKEN_BUDGET` (503, fail closed) behave as specified.
+- CSRF failure is 403 `csrf_failed` and happens before any Supabase call.
+- Sandbox: `npm test` runs inside the sandbox (canary `tests/guards/sandbox-canary.test.ts` passes), `npm run test:guards` runs `sandbox-runner.meta.ts`; a hostile test writing to `node_modules`/`src` fails the build; the tree-clean guard is the last build step. `tests/guards/**` is human-only: a proposal touching it is rejected.
 - Two concurrent Approves → exactly one commit; base SHA moved → `conflict`, no commit.
-- Background job invoked twice for one job id → one set of side effects.
 - `dist/` contains no `sk-ant-`, `github_pat_`, `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `sb_secret_`, `service_role`.
 - Response headers on `/` and `/console/` include the CSP (with the exact Supabase origin, no wildcard) and `frame-ancestors 'none'`.
 Report failures to the orchestrator with a hand-off to `security-expert` and the owning engineer.

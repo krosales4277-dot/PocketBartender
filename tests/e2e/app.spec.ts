@@ -559,10 +559,10 @@ test.describe("wave 3 fixes", () => {
     await page.goto(`${site.url}/drink/${MOCKTAIL.id}`);
     await page.getByRole("button", { name: /^Save .* to favourites/ }).first().click();
     await page.goto(`${site.url}/favourites`);
-    await page.getByText("Alcoholic", { exact: true }).click();
+    await page.getByRole("radiogroup", { name: "Show" }).getByText("Alcoholic", { exact: true }).click();
     await expect(page.getByRole("link", { name: MARGARITA.name })).toBeVisible();
     await expect(page.getByRole("link", { name: MOCKTAIL.name })).toHaveCount(0);
-    await page.getByText("Non-alcoholic", { exact: true }).click();
+    await page.getByRole("radiogroup", { name: "Show" }).getByText("Non-alcoholic", { exact: true }).click();
     await expect(page.getByRole("link", { name: MOCKTAIL.name })).toBeVisible();
   });
 

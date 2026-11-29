@@ -11,9 +11,10 @@ metadata:
 Check Apple's current Human Interface Guidelines (developer.apple.com/design/human-interface-guidelines) for Navigation, Sheets, Gestures, Feedback and Onboarding when designing a new pattern.
 
 ## Structure
-- Tab bar (bottom): **Snap**, **My Bar**, **Favourites**, **Settings**. The console is not in the tab bar (`/console`, linked from Settings for the lead).
+- Tab bar (bottom, exactly five): **Home**, **Snap**, **My bar**, **Favourites**, **Settings**. The console ("Agents", `/console`) is not a tab: it is a Settings row shown to `super_admin` only. Tab bar hidden on console chat/proposal pages and `/auth/*`. Full model: `docs/design/app-flows.md`.
 - Core flow: Snap → Confirm ingredients (editable chips, add box) → Results (ranked; "can make now" first) → Recipe. Each step reachable without the camera (manual entry).
 - Use sheets for short tasks (edit an ingredient, filters); push navigation for drill-down (results → recipe).
+- Confirmations that remove or publish (clear bar/data, Approve, Reject) are alert-style `alertdialog`s: Cancel first, action last, focus on Cancel.
 
 ## Interaction rules
 - Thumb reach: primary actions in the bottom third; respect safe areas.

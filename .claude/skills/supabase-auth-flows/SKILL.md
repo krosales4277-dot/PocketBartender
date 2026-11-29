@@ -1,6 +1,6 @@
 ---
 name: supabase-auth-flows
-description: "Pocket Bartender's sign-in flows with Supabase Auth in the PWA: supabase-js client setup (project URL + publishable key, PKCE), sign up with email confirmation, log in, log out, forgot/reset password, Continue with Google, redirect URLs, session storage, and sending the access token to /api/*. Use when building or reviewing any sign-in screen or client auth code."
+description: "Pocket Bartender's sign-in flows with Supabase Auth in the PWA: `AuthClient` (auth-js) setup (project URL + publishable key, PKCE), sign up with email confirmation, log in, log out, forgot/reset password, Continue with Google, redirect URLs, session storage, and sending the access token to /api/*. Use when building or reviewing any sign-in screen or client auth code."
 metadata:
   roster-id: S34
   owner: supabase-auth-engineer
@@ -11,8 +11,8 @@ metadata:
 Decision D7. Design: `docs/06-auth-and-roles.md`; screens and copy: `docs/design/auth-flows.md`. Notes: `knowledge/supabase-auth-engineer/docs/`.
 
 ## Client
-- `createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { flowType: "pkce" } })`, created once in `src/lib/supabase.ts`. Both values are public build-time config (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`). **Never** a secret key: anything starting `sb_secret_`, or a `service_role` key, must not exist in the repo, bundle or Netlify env.
-- Session = supabase-js default `localStorage` (access + refresh token). This makes XSS the main risk, so: strict CSP, no `innerHTML` with untrusted text, no third-party scripts.
+- `new AuthClient({ url: SUPABASE_URL + "/auth/v1", headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, flowType: "pkce", … })` from `@supabase/auth-js`, created once (check the exact options in `src/lib/supabase.ts`; `@supabase/supabase-js` is removed because its bundle contains `sb_secret_`) in `src/lib/supabase.ts`. Both values are public build-time config (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`). **Never** a secret key: anything starting `sb_secret_`, or a `service_role` key, must not exist in the repo, bundle or Netlify env.
+- Session = auth-js default `localStorage` (access + refresh token). This makes XSS the main risk, so: strict CSP, no `innerHTML` with untrusted text, no third-party scripts.
 - Every `/api/*` call sends `Authorization: Bearer <session.access_token>` (from `getSession()`, which refreshes the token). Never send tokens in URLs. 401 means sign in again; 403 means no access.
 
 ## Flows

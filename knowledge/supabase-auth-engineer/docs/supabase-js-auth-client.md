@@ -1,4 +1,6 @@
-# supabase-js auth client (browser side)
+# Browser auth client (auth-js, not supabase-js)
+
+**Built (D8 follow-up, 2026-11-28/29):** the browser uses `AuthClient` from `@supabase/auth-js`, created once in `src/lib/supabase.ts`; `@supabase/supabase-js` is **removed** because its bundle contains the literal `sb_secret_` (it would trip the secret grep). The method names and behaviour below are the same, they live on `AuthClient` (`auth.signUp` becomes `client.signUp`, and so on). Read the sections below with that in mind.
 
 Source: `@supabase/supabase-js` and `@supabase/auth-js` **2.119.2** from the npm registry, files `README.md`, `src/SupabaseClient.ts`, `src/lib/fetch.ts`, `src/GoTrueClient.ts`, `src/lib/types.ts`, `src/lib/constants.ts` (read 2026-11-28). The supabase.com reference pages were blocked; see `00-sources-and-verification-status.md`.
 
@@ -24,7 +26,8 @@ Source: `@supabase/supabase-js` and `@supabase/auth-js` **2.119.2** from the npm
 ## `reauthenticate()` is not our Approve step-up (source: package)
 "Sends a reauthentication OTP to the user's email or phone number… used together with `updateUser()` when a user's password needs to be updated." The nonce is consumed by `updateUser`, so a Function can't check it. Approve uses a **recent sign-in** (the `amr` timestamp) instead: see `jwt-verification-in-functions.md` and `../examples/02-approve-step-up.ts`.
 
-## PENDING VERIFICATION (supabase.com blocked)
-* Exact browser `localStorage` key name for the session.
-* PKCE email links: the code verifier is stored in the browser that started the flow, so opening the confirmation or reset link in a different browser (on iPhone, Mail opens Safari, not the installed PWA) is expected to fail with PKCE. Recommended mitigation: email templates that link with `token_hash` and a page calling `verifyOtp` (works in any browser). Confirm in a real project.
-* Whether Google sign-in from an installed iOS PWA returns to the PWA or to Safari (device test for `qa-engineer`).
+## Verified 2026-11-29 (was pending)
+Source: `docs/runbooks/supabase-setup.md` "Verification record".
+* PKCE email links: the code verifier lives in the browser that started the flow, so a `?code=` link opened in another browser (iPhone Mail opens Safari, not the installed PWA) fails with `pkce_code_verifier_not_found`. Mitigation built: email templates link with `token_hash` and the page calls `verifyOtp({ token_hash, type })`, which works in any browser (https://supabase.com/docs/guides/auth/passwords).
+* **Still unverified:** whether Google sign-in from an installed iOS PWA returns to the PWA or to Safari (device test for `qa-engineer`).
+* The exact `localStorage` key is not needed by our code; do not depend on it.

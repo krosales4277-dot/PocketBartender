@@ -10,6 +10,12 @@ metadata:
 
 Agents **propose**; only the lead's **Approve** commits, straight to `main` (D4), which triggers a Netlify deploy. Details: `docs/04-agent-console.md` §6–7.
 
+## Switches, limits (built, 2026-11-29)
+- `CONSOLE_ENABLED` (exactly `true`; unset = off; checked before auth) gates every `/api/console/*` function. `CONSOLE_APPROVE_ENABLED` (exactly `true`; unset = off) gates Approve only: turn on only after the sandboxed `npm test` (ADR 0003, `docs/runbooks/build-sandbox.md`) is merged and `security-expert` signs off. With it off, proposals stay readable and Reject works; the UI shows Approve disabled with the reason.
+- **No background jobs in v1** (D8 follow-up): chat is streamed with a `continue` event plus `propose_change`; no `console-jobs`, no `agent-run-background`, no `INTERNAL_JOB_SECRET`. Revisit in v1.1.
+- Budgets (Blobs store `budgets`): `DAILY_TOKEN_BUDGET` required (missing → 503 `budget_not_configured`, fail closed; used up → 429 + `Retry-After`). Per-user daily limits in code: vision 30, messages 200, proposals 20.
+- Agent-written tests run in the build, so the build runs tests sandboxed and ends with a tree-clean check; `tests/guards/**` is human-only.
+
 ## Proposal record (Blobs `proposals`, strong)
 `{ id, agent, createdAt, status, baseCommit, summary, files: [{ path, action: create|update|delete, content?, baseBlobSha? }] }`
 States: `pending → approving → committed`, or `rejected`, `conflict`, `error`. Transitions use `onlyIfMatch` (etag).
@@ -22,7 +28,7 @@ States: `pending → approving → committed`, or `rejected`, `conflict`, `error
 - Content flags (reject): `sk-ant-`, `github_pat_`, `ghp_`, `sb_secret_`, `service_role`, `SUPABASE_SECRET`, `-----BEGIN`, `process.env`, new external `fetch(` origins (the Supabase client is created only in `src/lib/supabase.ts`, outside agent edits).
 
 ## Approve (server only)
-1. `Sec-Fetch-Site` + Origin + custom header, then Supabase token + `super_admin` (read from `profiles`) + sign-in ≤ 5 min (D7, skill `supabase-jwt-in-functions`). 2. `pending → approving` with etag. 3. Re-run every allow-list and content check. 4. Base-SHA conflict check. 5. Commit (see `github-rest-commits`). 6. Store SHA, `committed`. 7. Show deploy link.
+1. `Sec-Fetch-Site` + Origin + custom header, then Supabase token + `super_admin` (read from `profiles`) + **recent sign-in ≤ 5 min** (D7/D8 #7; `requireRecentSuperAdmin`, skill `supabase-jwt-in-functions`). 2. `pending → approving` with etag. 3. Re-run every allow-list and content check (also denied: `src/shared/**`, `sw/**`, `src/pages/console/**`, `docs/decisions.md`, `tests/guards/**`). 4. Base-SHA conflict check. 5. Commit (see `github-rest-commits`). 6. Store SHA, `committed`. 7. Show deploy link.
 
 ## Rules
 - Checks run twice: when proposed and when approved.

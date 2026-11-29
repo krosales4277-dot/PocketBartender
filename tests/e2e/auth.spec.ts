@@ -244,7 +244,7 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
     await dialog.getByLabel("Password").fill(PASSWORD);
     await dialog.getByRole("button", { name: "Sign in", exact: true }).last().click();
     await expect(page.locator("dialog")).toHaveCount(0);
-    await expect(page.getByText("Signed in. Tap Snap my bar to choose a photo.")).toBeVisible();
+    await expect(page.locator(".field-note").getByText("Signed in. Tap Snap my bar to choose a photo.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Snap my bar" }).first()).toBeFocused();
   });
 

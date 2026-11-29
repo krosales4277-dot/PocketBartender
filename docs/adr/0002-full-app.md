@@ -171,6 +171,8 @@ interface AuthModule { mountAuthPage: Mount }     // /auth/callback, /auth/confi
 6. **Tree clean after the build:** a final step fails if any tracked file changed during the build (agent-written tests run in the build). Function code gets its own typecheck (`tsconfig.node.json`).
 
 ### 8. Sandboxed build-time tests: prototype before Approve goes live
+> **Done, pending `security-expert` sign-off (2026-11-29).** Option 1 worked. The built and measured design is recorded in [ADR 0003](0003-sandboxed-build-tests.md), and the operating notes are in [`../runbooks/build-sandbox.md`](../runbooks/build-sandbox.md). It differs from the sketch below in three ways: reads are open (`--allow-fs-read=*`), `--allow-child-process` and `--allow-addons` are needed (forks pool, native bundler), and the config loader is `native`. `CONSOLE_APPROVE_ENABLED` stays unset until Vera signs off ADR 0003. The original text is kept below for history.
+
 Agent-written tests run inside `npm run build`, and regex content flags are tripwires, not a sandbox (threat model C6, R2). Check 7.6 catches a test that changes files, but not one that reads something or calls out during the build. So, **as a prototype task before Approve is switched on in production**, we run Vitest sandboxed (Vera's R2 layer 2), trying in this order:
 
 1. **Node's permission model** for the Vitest process: `--permission` with `--allow-fs-read` limited to the repo and `node_modules`, `--allow-fs-write` limited to a temp dir and the coverage/report dirs, and no `--allow-child-process` or `--allow-worker` unless Vitest needs them (then a single `forks` pool, measured). Owner: `netlify-engineer` with `qa-engineer`; review: `security-expert`. **(inference: whether Vitest runs under these flags is what the prototype must show.)**
@@ -191,7 +193,7 @@ The result is a short note and, if it works, a build-script change approved by t
   * Long agent tasks need the person to press "Continue"; there is no unattended job in v1.
   * Public drinks endpoints rely on the rate-limit rule and the Blobs cache to protect TheCocktailDB's quota.
   * Proposal detail responses can reach about 4 MB (10 files × 200 KB × 2 for the base), still under 6 MB.
-  * Approve can't go live in production until the sandbox prototype (§8) is done.
+  * Approve can't go live in production until the sandbox (§8, now [ADR 0003](0003-sandboxed-build-tests.md)) is signed off by `security-expert`.
 * **Neutral:**
   * `public/_redirects` already has the `/results` and `/console/*` lines; the contract test reads it.
   * `docs/03-architecture-netlify.md` §5 now lists the three v1 stores.

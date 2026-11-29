@@ -1,5 +1,7 @@
 # Sources and verification status (read this first)
 
+**Update 2026-11-29:** the Supabase-specific claims were verified and recorded in `docs/runbooks/supabase-setup.md` ("Verification record": supabase.com pages read 2026-11-29, plus auth-js 2.119.2 and Supabase Auth server source). The PENDING VERIFICATION markers in the other notes were removed accordingly. One item remains **unverified**: whether Google sign-in from an installed iOS PWA returns to the PWA or to Safari (device test for `qa-engineer`). The "could not be read" table below is the 2026-11-28 history. Production status: migrations `0001_profiles.sql` and `0002_lock_rls_auto_enable.sql` are applied; signing key is ES256.
+
 Written 2026-11-28 in a cloud session whose network allows only `www.thecocktaildb.com` and package registries.
 
 ## What was actually read
@@ -22,6 +24,6 @@ Written 2026-11-28 in a cloud session whose network allows only `www.thecocktail
 
 ## Rules for using these notes
 
-* Statements marked **PENDING VERIFICATION** come from the team's design reasoning, not from a page we read. Treat them as hypotheses: check them against the URLs above (or a real Supabase project) before building on them, then remove the marker and add the source and date.
+* A statement marked **PENDING VERIFICATION** (none remain as of 2026-11-29) is the team's design reasoning, not a page we read: treat it as a hypothesis, check it against the official page or a real project, then remove the marker and add the source and date.
 * Statements marked **(source: package)** quote the supabase-js / auth-js source of version 2.119.2.
 * Statements marked **(proven locally)** were proven by an example in `../examples/`.

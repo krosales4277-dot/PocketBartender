@@ -18,8 +18,10 @@ Researched 2026-11-28 from the official docs listed in each file. Statements mar
 | — | [qa/phase-1.md](qa/phase-1.md) | What Phase 1 built (app shell, PWA, headers, CI), how to run the checks, TODO for Phase 2 |
 | — | [adr/0001-supabase-auth-and-roles.md](adr/0001-supabase-auth-and-roles.md) | ADR 0001: Supabase sign-in, `profiles.role`, the guard in every function |
 | — | [adr/0002-full-app.md](adr/0002-full-app.md) | ADR 0002: routes, endpoints, contracts (`src/shared/contracts/`), error codes, Blobs stores, budgets, build-time checks |
+| — | [adr/0003-sandboxed-build-tests.md](adr/0003-sandboxed-build-tests.md) | ADR 0003: agent-written tests run sandboxed during the build (Node permission model, `node_modules` fingerprint, tree-clean), the accepted gaps, and why Approve stays off until `security-expert` signs it off |
 | — | [security/threat-model-v1.md](security/threat-model-v1.md) | Threat model for v1: assets, attackers, controls, residual risks |
 | — | [runbooks/netlify-env.md](runbooks/netlify-env.md) | Netlify env vars: names, scopes, secret marking, rotation |
+| — | [runbooks/build-sandbox.md](runbooks/build-sandbox.md) | The sandboxed test run: how `npm test` runs, what was measured, the guard tests, the known gaps, how to undo |
 | — | [runbooks/supabase-setup.md](runbooks/supabase-setup.md) | Setting up the Supabase project, Google sign-in, the `profiles` table and the owner's `super_admin` grant |
 | — | [design/app-flows.md](design/app-flows.md) | Screens, URLs, navigation and acceptance criteria for every flow |
 | — | [design/copy.md](design/copy.md) | All user-facing copy (strings by key) |

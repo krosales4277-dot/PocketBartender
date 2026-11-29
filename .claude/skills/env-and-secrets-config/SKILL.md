@@ -10,14 +10,14 @@ metadata:
 
 | Name | Secret | Used by |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | yes | vision, console chat, background jobs |
+| `ANTHROPIC_API_KEY` | yes | vision, console chat |
 | `GITHUB_TOKEN` | yes | proposal approve (fine-grained PAT, D2) |
 | `GITHUB_REPO` / `GITHUB_BRANCH` | no | `krosales4277-dot/PocketBartender` / `main` |
 | `SUPABASE_URL` | no | browser (`VITE_SUPABASE_URL`) + every function; scope Builds + Functions (D7) |
 | `SUPABASE_PUBLISHABLE_KEY` | no (public by design) | browser (`VITE_SUPABASE_PUBLISHABLE_KEY`) + every function; scope Builds + Functions (D7) |
-| `INTERNAL_JOB_SECRET` | yes | jobs → background function |
+| `CONSOLE_ENABLED` / `CONSOLE_APPROVE_ENABLED` | no | switches, on only when exactly `true`; unset = off (`docs/runbooks/netlify-env.md`) |
 | `COCKTAILDB_API_KEY` | yes in prod | drinks proxy (`1` in dev) |
-| `DAILY_TOKEN_BUDGET` | no | cost guard |
+| `DAILY_TOKEN_BUDGET` | no | cost guard; required (missing → 503 fail closed) |
 
 Rules:
 - Set in Netlify (UI/CLI/API), scope **Functions** only, mark **Contains secret values**. Keys ≤ 255 chars, values ≤ 5,000 chars.
