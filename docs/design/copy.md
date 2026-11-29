@@ -29,13 +29,13 @@
 | `firstRun.button` | Continue |
 
 ## tabs
-Home · Snap · My bar · Favourites · Settings. Help icon name: "How it works".
+Home · Snap · My bar · Favourites · Settings. Help icon name: "How it works". The tab bar is hidden on `/console/agents/:id`, `/console/proposals/:id` and the `/auth/*` landing pages; it is shown on the `/console` list.
 
 ## home
 | Key | Copy |
 |---|---|
 | `home.top.title` | Today's top |
-| `home.top.sub` | Most popular on TheCocktailDB right now. |
+| `home.top.sub` | Popular on TheCocktailDB. |
 | `home.classics.title` | Classic picks |
 | `home.classics.sub` | A rotating list of IBA classics, new every day. Not a popularity chart. |
 | `home.noBar` | Add what you have to see your score. (buttons: Open My bar, Snap my bar) |
@@ -51,13 +51,15 @@ Home · Snap · My bar · Favourites · Settings. Help icon name: "How it works"
 | `home.fav.announce.month` | Showing {n} favourites from the last 30 days |
 | `home.fav.emptyAll` | No favourites yet. Tap the heart on any drink to keep it here. (button: Find a drink) |
 | `home.fav.emptyWindow` | Nothing saved this week. Your older favourites are in Favourites. (link: See all favourites) |
-| `home.fav.local` | Based on favourites saved on this phone. Nothing is shared. |
+| `home.fav.local` | Based on favourites saved on this device. Nothing is shared. |
 | `home.fav.error` | Couldn't open your saved drinks on this device. (button: Try again) |
 
 ## drink card
 | Key | Copy |
 |---|---|
-| `card.score` | Score {n} out of 100 |
+| `card.score` | {n} (visible number only) |
+| `card.score.sr` | Score {n} out of 100, {band} match (visually hidden, read by screen readers) |
+| `card.band.great` / `card.band.good` / `card.band.partial` | Great / Good / Partial (fixed scale: Great 80 and above, Good 40 and above, Partial below) |
 | `card.scoreNoBar` | Add your bar to see your score (link) |
 | `card.have` | You have {a} of {b} |
 | `card.canMake` | You can make this now |
@@ -70,24 +72,26 @@ Home · Snap · My bar · Favourites · Settings. Help icon name: "How it works"
 | `card.alc.optional` | Alcohol optional |
 | `card.fav.add` | Save {name} to favourites |
 | `card.fav.remove` | Remove {name} from favourites |
-| `card.mocktail` | Try a mocktail version |
-| `card.why` | Why it's here |
+| `card.nonAlcPick` | Try a non-alcoholic pick (card link; only for "Alcoholic" drinks when a non-alcoholic match exists in the results) |
+| `card.worksWithout` | Works without alcohol (card text; only when `strAlcoholic` is "Optional alcohol") |
+| `card.why` | Why it's here (disclosure button) |
 
-### Reasons (only when the condition is true; maximum 3 per card; order = this order)
-Each reason is a plain statement computed from the score inputs Lou provides. Lou owns the exact data fields; if a field is not available the reason is simply not shown.
-| Key | Copy | Condition |
-|---|---|---|
-| `why.allHave` | You have everything it needs. | no missing required ingredient |
-| `why.missingOne` | You're one ingredient away: {name}. | exactly one missing required ingredient |
-| `why.missingFew` | You have {a} of {b} ingredients. | more than one missing |
-| `why.substitution` | Works with {have} instead of {need}. | a substitution is used |
-| `why.iba` | An IBA official cocktail. | `strIBA` set or tag `IBA` |
-| `why.balance` | Classic proportions: {template}. | balance template matched and measures parsed (templates: sour, punch, highball, stirred) |
-| `why.classic` | Picked from the IBA classics list. | `source = classics` |
-| `why.popular` | On TheCocktailDB's popular list. | `source = popular` |
-| `why.preference` | Matches your "Mocktails only" setting. | preference applied |
-| `why.pairing` | Pairs with what you're eating: {reason from Lou}. | only on the food flow, text from Lou |
-Never shown: weather, health claims, "strongest", counts of people, anything not computed.
+The three alcohol labels are the only `card.alc.*` keys. An unknown or missing `strAlcoholic` shows `card.alc.alcoholic` (safe side, D8).
+
+### Reasons (keys are Lou's contract; `reasons()` returns keys plus values)
+Each reason is a plain statement computed from the score inputs. A reason is shown only when its condition is true. Maximum 3 per card, in this order. The first is shown inline on the card; the others sit behind the "Why it's here" disclosure (shown only when there is more than one). The drink detail page lists all that apply.
+| Key | Values | Copy | Condition |
+|---|---|---|---|
+| `why.allHave` | none | You have everything it needs. | no missing required ingredient |
+| `why.missingOne` | `{name}` | You're one ingredient away: {name}. | exactly one missing required ingredient |
+| `why.missingFew` | `{a}` `{b}` | You have {a} of {b} ingredients. | more than one missing; {a} = ingredients you have plus substitutions, {b} = required ingredients |
+| `why.substitution` | `{have}` `{need}` | Works with {have} instead of {need}. | a substitution is used |
+| `why.iba` | none | An IBA official cocktail. | `strIBA` set or tag `IBA`, and `source` is not `classics` (every classic is IBA, so the classic reason covers it) |
+| `why.balance` | `{family}` | Classic proportions: {family}. | balance matched and measures parsed; {family} is one of: sour, dry sour, liqueur sour |
+| `why.classic` | none | Picked from the IBA classics list. | `source = classics` |
+| `why.popular` | none | On TheCocktailDB's popular list. | `source = popular` |
+| `why.pairing` | `{text}` | Pairs with what you're eating: {text}. | food flow only; text from Lou |
+There is no `why.preference` (dropped). Never shown: weather, health claims, "strongest", counts of people, anything not computed.
 
 ## snap
 | Key | Copy |
@@ -115,6 +119,8 @@ Never shown: weather, health claims, "strongest", counts of people, anything not
 | `snap.results.count` | {n} drinks, {m} you can make now |
 | `snap.results.none` | Nothing you can make yet. Here are the closest matches. (Missing 1 first; Mocktails button visible) |
 | `snap.results.filter` | Filters |
+| `results.reloaded` | Showing drinks for your bar. (shown after a reload of /results; the photo list is not kept) |
+| `results.empty` | Add what you have to see drinks. (buttons: Open My bar, Snap my bar) |
 
 ## add ingredient sheet
 Title "Add ingredient". Label "Ingredient". Buttons Cancel, Done. Announcement on add: "Added {name}". Remove button accessible name: "Remove {name}".
@@ -134,7 +140,7 @@ Title "Add ingredient". Label "Ingredient". Buttons Cancel, Done. Announcement o
 | `bar.duplicate` | {name} is already in your bar. |
 | `bar.offlineSuggest` | You're offline, so suggestions are limited. You can still type what you have. |
 | `bar.storageFail` | Couldn't save on this device. Your list works until you close the app. |
-| `bar.local` | Saved on this phone only. |
+| `bar.local` | Saved on this device only. |
 | `bar.show` | Show drinks |
 | `bar.clear` | Clear my bar |
 | `bar.clear.confirm` | Remove everything from My bar? (buttons: Cancel, Clear my bar) |
@@ -148,13 +154,14 @@ Title "Add ingredient". Label "Ingredient". Buttons Cancel, Done. Announcement o
 | `drink.missing` | Missing |
 | `drink.glass` | Glass: {name} |
 | `drink.allergen` | TheCocktailDB is a recipe source, not an allergen guide. Check product labels. |
-| `drink.responsible` | Please drink responsibly. |
-| `drink.makeMocktail` | Make it a mocktail |
+| `drink.responsible` | Please drink responsibly. (alcoholic drinks only) |
+| `drink.alcNote` | One note by label, single source `src/lib/match.ts`: `MOCKTAIL_NOTE` "A mocktail: no alcohol in the recipe." for Non-alcoholic; `OPTIONAL_ALCOHOL_NOTE` "Alcohol is optional in this recipe; it works without." for Alcohol optional; `ALCOHOL_NOTE` "Contains alcohol. For adults of legal drinking age where you live." for Alcoholic and unknown. Copy the strings from the code, never retype them |
+| `drink.nonAlcAlt` | See a non-alcoholic alternative (link; alcoholic drinks only, when one exists) |
 | `drink.learn` | Learn the technique |
 | `drink.link` | {title} (opens publisher's site) |
 | `drink.attribution` | Recipe data and imagery: TheCocktailDB |
 | `drink.notFound` | We couldn't find that drink. (button: Back to Home) |
-| `drink.offlineMiss` | This recipe isn't saved on this phone yet. Open it once while online and it will be here next time. |
+| `drink.offlineMiss` | This recipe isn't saved on this device yet. Open it once while online and it will be here next time. |
 | `drink.offlineLinks` | Needs internet |
 | `drink.noMeasure` | (no measure given) shown only as the ingredient name, nothing added |
 
@@ -166,7 +173,7 @@ Title "Add ingredient". Label "Ingredient". Buttons Cancel, Done. Announcement o
 | `fav.empty` | Nothing saved yet. Tap the heart on a drink to keep it here. (button: Find a drink) |
 | `fav.emptyFiltered` | No {filter} favourites yet. |
 | `fav.removed` | Removed {name}. (button: Undo) |
-| `fav.local` | Saved on this phone only. Export a backup any time. |
+| `fav.local` | Saved on this device only. Export a backup any time. |
 | `fav.export` / `fav.import` | Export favourites / Import favourites |
 | `fav.importBad` | That file isn't a Pocket Bartender backup. Nothing was changed. |
 | `fav.storageFail` | Couldn't open your favourites on this device. (button: Try again) |
@@ -179,21 +186,22 @@ Title "Add ingredient". Label "Ingredient". Buttons Cancel, Done. Announcement o
 | `settings.signIn` | Sign in or create account |
 | `settings.signedInAs` | Signed in as {email} |
 | `settings.signOut` | Sign out |
-| `settings.signOutNote` | Signs you out on this phone. Your bar and favourites stay on this phone. |
-| `settings.delete` | To delete your account, email us. (link text: Email us; address supplied by the lead, PENDING) |
+| `settings.signOutNote` | Signs you out on this device. Your bar and favourites stay on this device. |
+| `settings.delete` | To delete your account, email us. (link text: Email us; the support address is a placeholder until the lead supplies it) |
+| `settings.delete.soon` | To delete your account, email us. Contact details coming soon. (shown, with no link, when no support address is configured) |
 | `settings.install` | Install app |
 | `settings.mocktailsDefault` | Mocktails only by default |
 | `settings.data` | Your data |
 | `settings.clear` | Clear my data |
-| `settings.clear.confirm` | Remove your bar, favourites and settings from this phone? This can't be undone. (buttons: Cancel, Clear my data) |
-| `settings.clear.done` | Your data was cleared from this phone. |
+| `settings.clear.confirm` | Remove your bar, favourites and settings from this device? This can't be undone. (buttons: Cancel, Clear my data) |
+| `settings.clear.done` | Your data was cleared from this device. |
 | `settings.about` | About |
 | `settings.ageAgain` | Show age notice again |
 | `settings.privacy` | Privacy notice (DRAFT, below) |
-| `settings.agents` | Agents (only for the app owner) |
+| `settings.agents` | Agents (a Settings row, present only for `super_admin`; not a tab) |
 
 ### Privacy notice (DRAFT, plain words, lead to confirm)
-"Your photo is sent once to be read, then dropped. We don't save it. We never ask for your location. Your bar and favourites stay on your phone. If you create an account we keep your email (or Google sign-in) so you can sign in. Recipes and images come from TheCocktailDB. Article links take you to other sites with their own privacy rules."
+"Your photo is sent once to be read, then dropped. We don't save it. We never ask for your location. Your bar and favourites stay on your device. If you create an account we keep your email (or Google sign-in) so you can sign in. Recipes and images come from TheCocktailDB. Article links take you to other sites with their own privacy rules."
 
 ## install help
 | Key | Copy |
@@ -234,6 +242,16 @@ Offline note: "Links need internet."
 | `auth.confirm.done` | Email confirmed. Go back to Pocket Bartender and sign in. (button: Open Pocket Bartender) |
 | `auth.confirm.expired` | This link has expired. Ask for a new one. (button: Send a new link) |
 | `auth.confirm.outside` | You can close this tab and go back to the app. |
+| `auth.checkEmail` | We've sent a link to {email}. Open it on this device to finish. (buttons: Use a different email, Back to sign in; no "Open Mail") |
+| `auth.samePassword` | That's your current password. Choose a different one. |
+| `auth.notSetUp` | Sign-in isn't set up for this site yet. |
+| `auth.busy.signIn` | Signing in… |
+| `auth.busy.create` | Creating account… |
+| `auth.busy.send` | Sending… |
+| `auth.busy.save` | Saving… |
+| `auth.busy.confirm` | Confirming… |
+| `auth.landing.again` | Try again (landing page failure action) |
+| `auth.landing.home` | Go to Home (landing page escape action) |
 | `auth.reset.title` | Set a new password |
 | `auth.reset.done` | Password changed. You're signed in. (button: Go to Home) |
 | `auth.reset.expired` | This link has expired. Ask for a new one. (button: Send a new link) |
@@ -245,7 +263,7 @@ All other sign-in strings (wrong password, not confirmed, too many tries, Google
 ## agents
 | Key | Copy |
 |---|---|
-| `agents.title` | Agents |
+| `agents.title` | Agents (page title at `/console`) |
 | `agents.sub` | Your team. Pick one to chat. |
 | `agents.notConfigured` | Sign-in isn't set up for this site yet. The site owner needs to add the sign-in settings, then redeploy. See the setup steps in the README. |
 | `agents.signedOut` | Sign in to open the Agents page. (button: Sign in) |
@@ -298,7 +316,7 @@ All other sign-in strings (wrong password, not confirmed, too many tries, Google
 | `proposal.approve` | Approve |
 | `proposal.reject` | Reject |
 | `proposal.reject.reason` | Reason (optional) |
-| `proposal.notFound` | We couldn't find that proposal. (button: Back to agents) |
+| `proposal.notFound` | We couldn't find that proposal. (button: Back to agents, goes to `/console`) |
 | `proposal.offline` | You're offline. You can read this, but not approve it. |
 
 ### approve
@@ -319,5 +337,5 @@ All other sign-in strings (wrong password, not confirmed, too many tries, Google
 1. Age notice and privacy notice text (`firstRun.*`, privacy notice): DRAFT.
 2. Support email address for account deletion (D8 #12) and the project repository link on Resources.
 3. Minimum password length: the sheet says 8; confirm against the Supabase project setting.
-4. `/console` vs `/agents` URL: this design uses `/agents`; `_redirects` and `routes.ts` are human-only or Kit's.
+4. Support email address for `settings.delete`: a placeholder until supplied; with none configured the app shows `settings.delete.soon` and no link.
 5. List of technique articles and the allergen keyword list come from Lou.

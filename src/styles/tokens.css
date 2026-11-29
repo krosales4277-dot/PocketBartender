@@ -23,7 +23,8 @@
   --color-success: #86e0a6;
   --color-warn: #ffd27a;
   --color-deco: #e3c07a;         /* Art Deco gold: hairlines and ornaments, and text on dark surfaces */
-  --color-border: rgb(255 255 255 / 0.14);
+  --color-border: rgb(255 255 255 / 0.14);          /* decorative hairlines only (cards, dividers) */
+  --color-border-strong: #6b7a94;                   /* outline of a control (input, toggle, checkbox, segmented): >= 3:1 on bg, surface, raised */
   --color-focus: #ffb6a0;
 
   /* Diff rows: tint sits over --color-surface; the +/- marker and the words carry the meaning, not the colour */
@@ -31,6 +32,9 @@
   --color-diff-del-bg: rgb(255 120 140 / 0.16);
   --color-diff-add: #86e0a6;
   --color-diff-del: #ff8c9a;
+
+  /* Scrim behind sheets and dialogs */
+  --scrim: rgb(0 0 0 / 0.45);
 
   /* Atmosphere: sunset glow top, aqua glow bottom, behind content only (never behind text without a surface) */
   --bg-atmosphere:
@@ -63,6 +67,14 @@
   --target-min: 44px;
   --tabbar-height: 64px;
   --header-height: 56px;
+  --icon-s: 16px; --icon-m: 20px; --icon-l: 24px;       /* sprite icons (src/assets/icons.svg) */
+  /* Tab bar label: follows the user's text size but is capped by the viewport so five tabs fit at 320 px and at 200 % zoom */
+  --tabbar-label-size: min(var(--text-caption2), 3.2vw);
+  /* Focus is never hidden under sticky chrome (WCAG 2.4.11): html { scroll-padding: var(--scroll-pad-top) 0 var(--scroll-pad-bottom) }.
+     While a toast is on screen add --toast-clearance to the bottom value. */
+  --scroll-pad-top: calc(var(--header-height) + var(--space-4));
+  --scroll-pad-bottom: calc(var(--tabbar-height) + var(--space-7));
+  --toast-clearance: 4.5rem;
 
   /* Type: HIG iOS text styles as rem so text scales with the user's setting. System fonts only, no downloads.
      Display (drink names, large titles): a ui-serif / Didone-leaning stack for the Deco feel; falls back to sans. */
@@ -81,6 +93,8 @@
 
   /* Motion */
   --dur-fast: 150ms; --dur-base: 220ms; --dur-slow: 300ms;
+  --dur-spin: 900ms;           /* spinner rotation (one turn) */
+  --dur-shimmer: 1200ms;       /* skeleton shimmer sweep */
   --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -104,6 +118,7 @@
     --color-warn: #805000;
     --color-deco: #7d5f17;
     --color-border: rgb(13 26 46 / 0.14);
+    --color-border-strong: #68748a;
     --color-focus: #a8341a;
 
     --color-diff-add-bg: rgb(26 140 80 / 0.12);
@@ -145,11 +160,17 @@
   --color-warn: #805000;
   --color-deco: #7d5f17;
   --color-border: rgb(13 26 46 / 0.14);
+  --color-border-strong: #68748a;
   --color-focus: #a8341a;
   --color-diff-add-bg: rgb(26 140 80 / 0.12);
   --color-diff-del-bg: rgb(190 30 60 / 0.10);
   --color-diff-add: #1a6b3a;
   --color-diff-del: #b0182c;
+  --bg-atmosphere:
+    radial-gradient(60rem 28rem at 85% -8%, rgb(255 143 112 / 0.28), transparent 70%),
+    radial-gradient(50rem 26rem at -10% 108%, rgb(63 217 204 / 0.20), transparent 70%),
+    linear-gradient(180deg, #fbf8f3 0%, #f5f2ec 60%);
+  --deco-sunburst: repeating-conic-gradient(from 0deg at 50% 100%, rgb(125 95 23 / 0.08) 0deg 4deg, transparent 4deg 12deg);
   --glass-regular-bg: rgb(255 255 255 / 0.80);
   --glass-thick-bg: rgb(255 255 255 / 0.92);
   --glass-highlight: rgb(255 255 255 / 0.7);
@@ -175,11 +196,17 @@
   --color-warn: #ffd27a;
   --color-deco: #e3c07a;
   --color-border: rgb(255 255 255 / 0.14);
+  --color-border-strong: #6b7a94;
   --color-focus: #ffb6a0;
   --color-diff-add-bg: rgb(63 217 160 / 0.16);
   --color-diff-del-bg: rgb(255 120 140 / 0.16);
   --color-diff-add: #86e0a6;
   --color-diff-del: #ff8c9a;
+  --bg-atmosphere:
+    radial-gradient(60rem 28rem at 85% -8%, rgb(255 143 112 / 0.22), transparent 70%),
+    radial-gradient(50rem 26rem at -10% 108%, rgb(63 217 204 / 0.16), transparent 70%),
+    linear-gradient(180deg, #091428 0%, #060e1c 60%);
+  --deco-sunburst: repeating-conic-gradient(from 0deg at 50% 100%, rgb(227 192 122 / 0.10) 0deg 4deg, transparent 4deg 12deg);
   --glass-regular-bg: rgb(8 18 34 / 0.80);
   --glass-thick-bg: rgb(8 18 34 / 0.92);
   --glass-highlight: rgb(255 255 255 / 0.12);
@@ -211,10 +238,33 @@
     --glass-thick-bg: var(--color-surface);   --glass-thick-filter: none;
     --glass-clear-bg: var(--color-surface-raised); --glass-clear-filter: none; --glass-dim: rgb(0 0 0 / 0);
     --glass-border: inset 0 0 0 2px var(--color-text); --glass-edge: none;
-    --color-border: var(--color-text);
+    --color-border: var(--color-text); --color-border-strong: var(--color-text);
     --bg-atmosphere: none; --deco-sunburst: none;
   }
 }
+/* Reduced motion: state changes swap instantly (no fades, slides or springs), the spinner and shimmer stop (a static arc / flat block
+   stays), the card photo zoom, parallax and blinking caret are dropped in components. Meaning is never carried by motion alone. */
 @media (prefers-reduced-motion: reduce) {
-  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; --dur-spin: 0ms; --dur-shimmer: 0ms; }
+}
+/* Windows High Contrast / forced colours: map every token to a system colour. Surfaces are Canvas, text CanvasText, the one
+   accent is Highlight. Borders carry what shadows and fills carried before: components keep a 1px transparent border
+   (it becomes visible in this mode) and never rely on box-shadow, tint or gradients for meaning. */
+@media (forced-colors: active) {
+  :root, :root[data-theme] {
+    --color-bg: Canvas; --color-surface: Canvas; --color-surface-raised: Canvas;
+    --color-text: CanvasText; --color-text-muted: CanvasText;
+    --color-accent: Highlight; --color-on-accent: HighlightText;
+    --color-accent-2: Highlight; --color-on-accent-2: HighlightText;
+    --color-link: LinkText; --color-link-2: LinkText;
+    --color-danger: CanvasText; --color-success: CanvasText; --color-warn: CanvasText; --color-deco: CanvasText;
+    --color-border: CanvasText; --color-border-strong: CanvasText; --color-focus: Highlight;
+    --color-diff-add-bg: Canvas; --color-diff-del-bg: Canvas; --color-diff-add: CanvasText; --color-diff-del: CanvasText;
+    --scrim: rgb(0 0 0 / 0.6);
+    --glass-regular-bg: Canvas; --glass-regular-filter: none;
+    --glass-thick-bg: Canvas;   --glass-thick-filter: none;
+    --glass-clear-bg: Canvas;   --glass-clear-filter: none; --glass-dim: transparent;
+    --glass-highlight: transparent; --glass-border: inset 0 0 0 1px CanvasText; --glass-shadow: none; --glass-edge: none;
+    --bg-atmosphere: none; --deco-sunburst: none; --deco-rule: none;
+  }
 }

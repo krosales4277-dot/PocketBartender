@@ -1,6 +1,8 @@
 // Build-time CSP step: adds our exact Supabase origin to connect-src in dist/_headers (D7).
 // SUPABASE_URL (or VITE_SUPABASE_URL) must be exactly https://<ref>.supabase.co, else the build fails.
-// Unset (for example a Deploy Preview without Supabase) adds nothing. Usage: node scripts/write-csp.mjs [dist]
+// Unset (for example a Deploy Preview or a production build before Supabase is set up) adds nothing and passes.
+// A custom Supabase domain (not <ref>.supabase.co) is deliberately rejected: using one needs a human change here
+// and in the CSP test, reviewed by security-expert. Usage: node scripts/write-csp.mjs [dist]
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +22,8 @@ export function supabaseOrigin(env) {
 
 /** @param {string} headers @param {string | null} origin @returns {string} */
 export function addConnectSrc(headers, origin) {
+  const cspLines = headers.split("\n").filter((l) => /^\s*Content-Security-Policy:/i.test(l));
+  if (cspLines.length > 1) throw new Error("more than one Content-Security-Policy line in _headers; refusing to guess which to change");
   if (!origin) return headers;
   let found = false;
   const out = headers.replace(/^(\s*Content-Security-Policy:.*?connect-src)([^;\n]*)/m, (_m, head, list) => {
@@ -28,6 +32,9 @@ export function addConnectSrc(headers, origin) {
     return items.includes(origin) ? head + list : `${head} ${[...items, origin].join(" ")}`;
   });
   if (!found) throw new Error("no Content-Security-Policy connect-src directive found in _headers");
+  const csp = out.split("\n").find((l) => /^\s*Content-Security-Policy:/i.test(l)) ?? "";
+  if (out.split(origin).length - 1 !== 1) throw new Error("the Supabase origin must appear exactly once in _headers after writing");
+  if (csp.includes("*")) throw new Error("the Content-Security-Policy contains a wildcard; refusing to write");
   return out;
 }
 

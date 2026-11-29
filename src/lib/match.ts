@@ -1,6 +1,6 @@
 // Pure scoring for Pocket Bartender (mixology-and-pairing skill; docs/notes/scoring.md). No dependencies, no weather (D6).
 // raw = 100*coverage - 25*missing - 8*substitutions + 10*exact + 6*IBA + 5*balance
-// Display 0-100 = raw / max raw in the result list * 100 (D8); sort by raw.
+// Display 0-100 = raw / MAX_RAW * 100 on a fixed scale (D8 follow-up), so a drink's score never changes with the list; sort by raw, then name.
 
 export type DrinkRecord = Record<string, string | null | undefined>;
 export type Role = "spirit" | "liqueur" | "citrus" | "sweet" | "mixer" | "garnish" | "rim" | "other";
@@ -15,9 +15,13 @@ export interface Match {
   coverage: number; exact: boolean; iba: boolean; balance: Balance;
   raw: number;
 }
-export interface RankedMatch extends Match { display: number }
+/** `scored` is false when My bar is empty: the UI must not show a score then (AC-HOME-4). */
+export interface RankedMatch extends Match { display: number; scored: boolean }
+export type ScoreBand = "great" | "good" | "partial";
 
 export const WEIGHTS = { coverage: 100, missing: 25, substitution: 8, exact: 10, iba: 6, balance: 5 } as const;
+/** Best possible raw score: full coverage, exact, IBA, perfect balance (= 121). Penalties never raise it. */
+export const MAX_RAW = WEIGHTS.coverage + WEIGHTS.exact + WEIGHTS.iba + WEIGHTS.balance;
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -164,25 +168,36 @@ export function analyze(d: DrinkRecord, bar: readonly string[], opts: MatchOptio
 
 export const rawScore = (d: DrinkRecord, bar: readonly string[], opts?: MatchOptions): number => analyze(d, bar, opts).raw;
 
-/** 0-100 display score: raw / max raw * 100, never below 0 (D8). */
-export function displayScore(raw: number, maxRaw: number): number {
-  if (!(maxRaw > 0)) return 0;
-  return Math.max(0, Math.min(100, Math.round((raw / maxRaw) * 100)));
+/** 0-100 display score on the fixed scale: round(raw / MAX_RAW * 100), clamped (D8 follow-up). */
+export function displayScore(raw: number): number {
+  return Math.max(0, Math.min(100, Math.round((raw / MAX_RAW) * 100)));
 }
 
-/** Rank by raw score (ties by name); attach the 0-100 display score. */
+/** Great >= 80, Good >= 40, otherwise Partial. */
+export function scoreBand(display: number): ScoreBand {
+  return display >= 80 ? "great" : display >= 40 ? "good" : "partial";
+}
+
+/** True when My bar has at least one non-blank item. With an empty bar the UI shows no score (AC-HOME-4). */
+export function hasScore(bar: readonly string[]): boolean {
+  return bar.some((b) => b.trim() !== "");
+}
+
+/** Rank by raw score (ties by name); attach the fixed-scale 0-100 display score. */
 export function rankDrinks(drinks: readonly DrinkRecord[], bar: readonly string[], opts?: MatchOptions): RankedMatch[] {
-  const ms = drinks.map((d) => analyze(d, bar, opts));
-  const max = ms.reduce((m, x) => Math.max(m, x.raw), 0);
-  return ms.map((m) => ({ ...m, display: displayScore(m.raw, max) })).sort((a, b) => b.raw - a.raw || a.name.localeCompare(b.name));
+  const scored = hasScore(bar);
+  return drinks
+    .map((d) => analyze(d, bar, opts))
+    .map((m) => ({ ...m, display: displayScore(m.raw), scored }))
+    .sort((a, b) => b.raw - a.raw || a.name.localeCompare(b.name));
 }
 
 export type AlcoholKind = "alcoholic" | "non-alcoholic" | "optional";
 export interface AlcoholLabel { kind: AlcoholKind; text: string; icon: string }
 
-/** Label from strAlcoholic: text plus an icon name, never colour alone. Unknown values are treated as alcoholic (safe side). */
+/** Label from strAlcoholic: text plus an icon name, never colour alone. Unknown, null or empty values are shown as Alcoholic (safe side, D8). */
 export function alcoholLabel(strAlcoholic: string | null | undefined): AlcoholLabel {
-  const v = norm(strAlcoholic ?? "").replace(/-/g, " ");
+  const v = norm((strAlcoholic ?? "").replace(/-/g, " "));
   if (v === "non alcoholic") return { kind: "non-alcoholic", text: "Non-alcoholic", icon: "mocktail" };
   if (v === "optional alcohol") return { kind: "optional", text: "Alcohol optional", icon: "mocktail-optional" };
   return { kind: "alcoholic", text: "Alcoholic", icon: "alcohol" };
@@ -190,8 +205,8 @@ export function alcoholLabel(strAlcoholic: string | null | undefined): AlcoholLa
 
 export const MOCKTAIL_NOTE = "A mocktail: no alcohol in the recipe.";
 export const OPTIONAL_ALCOHOL_NOTE = "Alcohol is optional in this recipe; it works without.";
-export const ALCOHOL_NOTE = "Contains alcohol. For adults of legal drinking age where you live.";
-export const NON_ALCOHOLIC_ALTERNATIVE = "Prefer no alcohol? Try the non-alcoholic picks.";
+export const ALCOHOL_NOTE = "Please drink responsibly.";
+export const NON_ALCOHOLIC_ALTERNATIVE = "Prefer no alcohol? Try a non-alcoholic pick.";
 
 export function alcoholNote(strAlcoholic: string | null | undefined): string {
   const k = alcoholLabel(strAlcoholic).kind;

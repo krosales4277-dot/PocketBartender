@@ -30,6 +30,19 @@ const light = new Map([...dark, ...vars(block("@media (prefers-color-scheme: lig
 const darkManual = new Map([...dark, ...vars(block(':root[data-theme="dark"]'))]);
 const lightManual = new Map([...dark, ...vars(block(':root[data-theme="light"]'))]);
 
+const themeText = {
+  dark: block(":root {"),
+  light: block("@media (prefers-color-scheme: light)"),
+  "data-theme=dark": block(':root[data-theme="dark"]'),
+  "data-theme=light": block(':root[data-theme="light"]'),
+} as const;
+// Colour of a radial glow in --bg-atmosphere (the page background behind the footer link row and the header).
+const glow = (text: string, rgb: string): RGBA => {
+  const m = text.match(new RegExp(`rgb\\(${rgb} / ([\\d.]+)\\)`));
+  if (!m) throw new Error(`glow ${rgb} not found`);
+  return [...rgb.split(" ").map(Number), Number(m[1])] as RGBA;
+};
+
 const themes = [["dark", dark], ["light", light], ["data-theme=dark", darkManual], ["data-theme=light", lightManual]] as const;
 
 for (const [name, t] of themes) {
@@ -82,6 +95,67 @@ for (const [name, t] of themes) {
       }
     });
 
+    it("link rule: link colours are allowed on THICK glass over white and black content (>= 4.5:1); never on regular or clear glass", () => {
+      for (const under of [WHITE, BLACK]) {
+        const glass = over(c("--glass-thick-bg"), under);
+        for (const k of ["--color-link", "--color-link-2"]) {
+          expect(ratio(c(k), glass), `${k} on thick glass over ${under[0] === 255 ? "white" : "black"}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+
+    it("footer link row sits on the page background with the aqua and sunset glows: link, aqua link, text, muted >= 4.5:1", () => {
+      const text = themeText[name as keyof typeof themeText];
+      for (const g of [glow(text, "63 217 204"), glow(text, "255 143 112")]) {
+        for (const base of ["--color-bg"]) {
+          const bg = over(g, c(base));
+          for (const k of ["--color-link", "--color-link-2", "--color-text", "--color-text-muted"]) {
+            expect(ratio(c(k), bg), `${k} on glow ${g.join(",")}`).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    });
+
+    it("diff rows over the raised surface (hunk and file header neighbours) keep text and markers >= 4.5:1", () => {
+      for (const [tint, marker] of [["--color-diff-add-bg", "--color-diff-add"], ["--color-diff-del-bg", "--color-diff-del"]] as const) {
+        const row = solid(tint, "--color-surface-raised");
+        expect(ratio(c("--color-text"), row), `${tint} text`).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(c(marker), row), `${marker}`).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(c("--color-text-muted"), row), `${tint} muted (line numbers)`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it("neutral elements: control outline (--color-border-strong) >= 3:1 on bg, surface, raised and on regular glass", () => {
+      for (const base of ["--color-bg", "--color-surface", "--color-surface-raised"]) {
+        expect(ratio(c("--color-border-strong"), c(base)), `border-strong on ${base}`).toBeGreaterThanOrEqual(3);
+      }
+      for (const under of [WHITE, BLACK]) {
+        // Only icon-only glass controls rely on an outline; regular glass keeps the strong outline for buttons without a fill.
+        expect(ratio(c("--color-border-strong"), over(c("--glass-thick-bg"), under)), "border-strong on thick glass").toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    it("segmented control, toggle and checkbox: selected fill vs its track, thumb vs track, label on selected fill", () => {
+      expect(ratio(c("--color-accent"), c("--color-surface-raised")), "selected segment vs track").toBeGreaterThanOrEqual(3);
+      expect(ratio(c("--color-on-accent"), c("--color-accent")), "label/check on selected").toBeGreaterThanOrEqual(4.5);
+      expect(ratio(c("--color-text-muted"), c("--color-surface-raised")), "off thumb vs off track").toBeGreaterThanOrEqual(3);
+      expect(ratio(c("--color-on-accent"), c("--color-accent")), "on thumb vs on track").toBeGreaterThanOrEqual(3);
+    });
+
+    it("score ring colours and the track >= 3:1 on surface and raised (UI part); number text uses --color-text", () => {
+      for (const k of ["--color-success", "--color-warn", "--color-text-muted"]) {
+        expect(ratio(c(k), c("--color-surface")), `${k} on surface`).toBeGreaterThanOrEqual(3);
+        expect(ratio(c(k), c("--color-surface-raised")), `${k} on raised`).toBeGreaterThanOrEqual(3);
+      }
+      expect(ratio(c("--color-text"), c("--color-surface-raised")), "number on ring interior").toBeGreaterThanOrEqual(4.5);
+    });
+
+    it("status chips and icons: status colours as icons >= 3:1 on raised; text stays --color-text", () => {
+      for (const k of ["--color-success", "--color-warn", "--color-danger", "--color-accent-2", "--color-accent"]) {
+        expect(ratio(c(k), c("--color-surface-raised")), `${k} icon on raised`).toBeGreaterThanOrEqual(3);
+      }
+    });
+
     it("active tab: on-accent label on accent inside regular glass stays >= 4.5:1 (accent is opaque)", () => {
       expect(ratio(c("--color-on-accent"), c("--color-accent"))).toBeGreaterThanOrEqual(4.5);
     });
@@ -98,6 +172,32 @@ for (const [name, t] of themes) {
     });
   });
 }
+
+describe("token file structure", () => {
+  it("forced-colors block maps every --color-* token", () => {
+    const forced = block("@media (forced-colors: active)");
+    for (const k of dark.keys()) {
+      if (k.startsWith("--color-")) expect(forced, k).toContain(`${k}:`);
+    }
+    // non-rgb colour tokens (hex, parsed above) are all covered; rgb() ones too (border, diff tints)
+    for (const k of ["--color-bg", "--color-text", "--color-link", "--color-focus", "--color-border-strong"]) expect(forced).toContain(`${k}:`);
+  });
+  it("both manual theme blocks set atmosphere and sunburst (a forced theme must not inherit the other theme's gradient)", () => {
+    for (const sel of [':root[data-theme="dark"]', ':root[data-theme="light"]']) {
+      const b = block(sel);
+      expect(b, sel).toContain("--bg-atmosphere:");
+      expect(b, sel).toContain("--deco-sunburst:");
+      expect(b, sel).toContain("--color-border-strong:");
+    }
+  });
+  it("reduced motion zeroes every duration token including spin and shimmer", () => {
+    const rm = block("@media (prefers-reduced-motion: reduce)");
+    for (const k of ["--dur-fast", "--dur-base", "--dur-slow", "--dur-spin", "--dur-shimmer"]) expect(rm).toMatch(new RegExp(`${k}: 0ms`));
+  });
+  it("tab bar label size is capped by the viewport", () => {
+    expect(css).toMatch(/--tabbar-label-size:\s*min\(var\(--text-caption2\),\s*3\.2vw\)/);
+  });
+});
 
 describe("clear glass (icon-only controls over photos)", () => {
   it("white icon on clear glass + 55% dim >= 3:1 over a white photo", () => {

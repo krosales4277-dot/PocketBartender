@@ -1,21 +1,44 @@
-// Plain statements derived only from the match data (D8.2). No weather (D6), no invented facts.
+// Structured reasons derived only from the match data (D8.2). No weather (D6), no invented facts.
+// The keys are the contract with docs/design/copy.md (`why.<key>`); the UI turns {key, params} into text.
 import { analyze, type DrinkRecord, type MatchOptions } from "./match";
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const list = (xs: readonly string[]) => xs.join(", ");
+export type ReasonKey = "allHave" | "missingOne" | "missingFew" | "substitution" | "iba" | "balance" | "classic" | "popular" | "pairing";
+export type ReasonParams = Record<string, string | number>;
+export interface Reason { key: ReasonKey; params: ReasonParams }
+export interface ReasonOptions extends MatchOptions {
+  /** Where the card came from: the daily classics list or TheCocktailDB's popular list. */
+  source?: "classics" | "popular";
+  /** Food flow only: a one-line pairing reason written by Lou's pairing rules. */
+  pairing?: string;
+}
 
-export function reasons(drink: DrinkRecord, bar: readonly string[], opts?: MatchOptions): string[] {
+export const MAX_REASONS = 3;
+export const BALANCE_MIN_SCORE = 0.6;
+
+/** Display names for the balance templates in match.ts. */
+const TEMPLATE_NAME: Record<string, string> = {
+  "sour 2:1:1": "sour",
+  "dry sour ~3:1": "dry sour",
+  "liqueur sour": "liqueur sour",
+};
+
+/**
+ * Up to 3 reasons, in this order: allHave, missingOne, missingFew, substitution (one per substitute), iba, balance, classic, popular, pairing.
+ * `a` in missingFew is the ingredients you have plus those you can substitute; `b` is the required count.
+ */
+export function reasons(drink: DrinkRecord, bar: readonly string[], opts: ReasonOptions = {}): Reason[] {
   const m = analyze(drink, bar, opts);
-  const out: string[] = [];
+  const out: Reason[] = [];
   const n = m.required.length;
-  if (n > 0) {
-    if (m.missing.length === 0 && m.substitutions.length === 0) out.push(`You have all ${plural(n, "required ingredient")}`);
-    else out.push(`You have ${m.have.length} of ${plural(n, "required ingredient")}`);
-  }
-  for (const s of m.substitutions) out.push(`Substitution: ${s.have} for ${s.for}`);
-  if (m.missing.length) out.push(`Missing: ${list(m.missing)}`);
-  if (m.iba) out.push("IBA official cocktail");
-  if (m.balance.family !== "unknown" && m.balance.score >= 0.6) out.push(`Proportions are close to the classic ${m.balance.family} template`);
-  if (m.optional.length) out.push(`Nice to have: ${list(m.optional)}`);
-  return out;
+  if (n > 0 && m.missing.length === 0 && m.substitutions.length === 0) out.push({ key: "allHave", params: {} });
+  if (m.missing.length === 1) out.push({ key: "missingOne", params: { name: m.missing[0] ?? "" } });
+  if (m.missing.length > 1) out.push({ key: "missingFew", params: { a: m.have.length + m.substitutions.length, b: n } });
+  for (const s of m.substitutions) out.push({ key: "substitution", params: { have: s.have, need: s.for } });
+  if (m.iba && opts.source !== "classics") out.push({ key: "iba", params: {} });
+  const template = TEMPLATE_NAME[m.balance.family];
+  if (template !== undefined && m.balance.score >= BALANCE_MIN_SCORE) out.push({ key: "balance", params: { template } });
+  if (opts.source === "classics") out.push({ key: "classic", params: {} });
+  if (opts.source === "popular") out.push({ key: "popular", params: {} });
+  if (opts.pairing) out.push({ key: "pairing", params: { reason: opts.pairing } });
+  return out.slice(0, MAX_REASONS);
 }

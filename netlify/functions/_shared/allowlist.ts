@@ -14,7 +14,8 @@ import { posix } from "node:path";
 export const MAX_FILES = 10;
 export const MAX_FILE_BYTES = 200 * 1024;
 export const MAX_PATH_LENGTH = 200;
-const MAX_SUMMARY_LENGTH = 2000;
+/** Matches the proposal contract (src/shared/contracts): summary ≤ 500 characters. */
+export const MAX_SUMMARY_LENGTH = 500;
 
 // ---------------------------------------------------------------------------------------------
 // Paths
@@ -64,13 +65,25 @@ const WRITE_DENY: readonly (readonly [RegExp, string])[] = [
   [/^src\/sw-register\.ts$/i, "service-worker registration is human-only"],
   [/^docs\/decisions\.md$/i, "the lead's decision log is human-only (D8 #10)"],
   [/^docs\/security\//i, "security policy docs are human-only"],
+  // Docs that steer operations, auth and architecture: a misleading edit would steer the lead or other agents.
+  [/^docs\/runbooks\//i, "runbooks are human-only"],
+  [/^docs\/06-auth-and-roles\.md$/i, "the auth and roles design is human-only"],
+  [/^docs\/adr\//i, "architecture decision records are human-only"],
+  // Outside the allow-list already; denied explicitly so a future allow-list change can't open them.
+  [/^supabase\//i, "SQL migrations are human-only"],
+  [/^knowledge\//i, "agent knowledge folders are human-only"],
+  [/^scripts\//i, "build scripts are human-only"],
   // Netlify reads these from the publish folder; sw.js is the built service worker.
   [/^public\/(_headers|_redirects|sw\.js)$/i, "headers, redirects and the service worker are human-only"],
   // Any script in public/ could be registered as a second service worker or load outside the bundle.
   [/^public\/.*\.[cm]?js$/i, "scripts in public/ are human-only"],
   // Security regression tests and tests of human-only code.
   [/^tests\/(functions|sql|security)\//i, "security and function tests are human-only"],
-  [/^tests\/unit\/(allowlist|site-config|secrets|csp|sw-routing)\.test\.ts$/i, "security regression tests are human-only"],
+  // Tests of human-only code are human-only (prefix match, so auth-guard.test.ts is covered too).
+  [
+    /^tests\/unit\/(?:auth|github|claude|agents|models|budget|contracts|routes|cocktaildb|allowlist|site-config|secrets|csp|sw-routing|build-checks)[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$/i,
+    "tests of human-only code are human-only",
+  ],
 ];
 
 /** Characters allowed in a path after the other checks: ASCII letters, digits, `.`, `_`, `-`, `/`. */

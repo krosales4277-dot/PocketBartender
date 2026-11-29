@@ -56,6 +56,15 @@ describe("addConnectSrc", () => {
   it("fails when there is no connect-src", () => {
     expect(() => addConnectSrc("/*\n  X-Test: 1\n", GOOD)).toThrow();
   });
+  it("fails when _headers has more than one CSP line, even without an origin", () => {
+    const two = `${base}\n/other\n  Content-Security-Policy: default-src 'self'; connect-src 'self'\n`;
+    expect(() => addConnectSrc(two, GOOD)).toThrow(/more than one/);
+    expect(() => addConnectSrc(two, null)).toThrow(/more than one/);
+  });
+  it("fails when the origin would appear twice or the CSP has a wildcard", () => {
+    expect(() => addConnectSrc(`${base}\n# note ${GOOD}\n`, GOOD)).toThrow(/exactly once/);
+    expect(() => addConnectSrc(base.replace("font-src 'self'", "font-src *"), GOOD)).toThrow(/wildcard/);
+  });
 });
 
 describe("write-csp CLI", () => {
@@ -84,6 +93,11 @@ describe("write-csp CLI", () => {
     const r = run("https://*.supabase.co");
     expect(r.status).toBe(1);
     expect(r.headers).toBe(base);
+  });
+  it("a production build without Supabase passes and keeps connect-src 'self'", () => {
+    const r = run(undefined);
+    expect(r.status).toBe(0);
+    expect(connect(r.headers)).toEqual(["'self'"]);
   });
   it("fails when dist/_headers is missing", () => {
     const dir = mkdtempSync(join(tmpdir(), "csp-"));

@@ -1,6 +1,8 @@
 # CI for every push and pull request. Human-only file (not editable from the Agent Console).
-# Same checks as the Netlify build (npm run build = lint + typecheck + unit tests + vite build + SW + secret grep),
-# plus Playwright E2E + axe on phone viewports against the built site served with the real _headers.
+# Same checks as the Netlify build (npm run build = lint + typecheck (app, functions, sw, node) + unit tests +
+# supabase key check + vite build + SW + model-ID check + CSP step + secret scans + tree-clean guard), plus the
+# RLS proof on a throwaway PostgreSQL, a build with a placeholder Supabase project ref, and Playwright E2E + axe
+# on phone viewports against the built site served with the real _headers.
 name: CI
 on:
   push:
@@ -13,7 +15,7 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,8 +24,25 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
+      # Blocking here: Ubuntu runners ship PostgreSQL. Exit 2 means "PostgreSQL not found, nothing was proven" and
+      # also fails the job, so the proof can never be skipped silently in CI.
+      - run: npm run test:sql
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:
           CI: "true"
+      # Rebuild with a placeholder 20-character project ref (not a real project, no key) and assert the exact
+      # origin reached connect-src once, with no wildcard. Proves the build-time CSP step end to end.
+      - name: Build with a placeholder Supabase ref and check dist/_headers
+        env:
+          SUPABASE_URL: https://abcdefghijklmnopqrst.supabase.co
+          VITE_SUPABASE_URL: https://abcdefghijklmnopqrst.supabase.co
+        run: |
+          npm run build:app
+          npm run write-csp
+          test "$(grep -o 'https://abcdefghijklmnopqrst\.supabase\.co' dist/_headers | wc -l)" = "1"
+          test "$(grep -c '^ *Content-Security-Policy:' dist/_headers)" = "1"
+          grep -E '^ *Content-Security-Policy:' dist/_headers | grep -q "connect-src 'self' https://abcdefghijklmnopqrst\.supabase\.co;"
+          ! grep -E '^ *Content-Security-Policy:' dist/_headers | grep -q '\*'
+          npm run check:secrets

@@ -24,6 +24,18 @@ describe("public/_headers", () => {
     for (const src of connect.slice(1)) expect(src).toMatch(/^https:\/\/[a-z0-9]{20}\.supabase\.co$/);
     expect(csp).not.toMatch(/\*|project-ref|YOUR-/i);
   });
+  it("pins img-src, referrer policy, HSTS, COOP and nosniff", () => {
+    expect(directives.get("img-src")).toEqual(["'self'", "data:", "blob:", "https://www.thecocktaildb.com"]);
+    expect(headers).toMatch(/^\s+Referrer-Policy: strict-origin-when-cross-origin$/m);
+    expect(headers).toMatch(/^\s+Strict-Transport-Security: max-age=\d{7,}/m);
+    expect(headers).toMatch(/^\s+Cross-Origin-Opener-Policy: same-origin$/m);
+    expect(headers).toMatch(/^\s+X-Content-Type-Options: nosniff$/m);
+    expect(directives.get("frame-ancestors")).toEqual(["'none'"]);
+  });
+  it("has exactly one CSP line and marks /console/* noindex", () => {
+    expect(headers.match(/^\s*Content-Security-Policy:/gim)).toHaveLength(1);
+    expect(headers).toMatch(/^\/console\/\*\n\s+X-Robots-Tag: noindex$/m);
+  });
   it("sets nosniff, permissions policy, manifest type and no-cache for sw.js", () => {
     expect(headers).toMatch(/X-Content-Type-Options: nosniff/);
     expect(headers).toMatch(/Permissions-Policy: camera=\(self\), microphone=\(\), geolocation=\(\)/);
@@ -37,6 +49,11 @@ describe("public/_redirects", () => {
   it("rewrites every non-root app route to the shell with status 200", () => {
     for (const t of TABS.filter((t) => t.path !== "/")) {
       expect(redirects).toMatch(new RegExp(`^${t.path}\\s+/index\\.html\\s+200$`, "m"));
+    }
+  });
+  it("rewrites the console, results, drink, content and auth routes", () => {
+    for (const from of ["/console", "/console/*", "/results", "/drink/*", "/favourites", "/how-it-works", "/resources", "/auth/callback", "/auth/confirm", "/auth/reset"]) {
+      expect(redirects).toMatch(new RegExp(`^${from.replace(/[*/]/g, "\\$&")}\\s+/index\\.html\\s+200$`, "m"));
     }
   });
   it("has no catch-all that would serve HTML for /api/*", () => {
@@ -72,11 +89,15 @@ describe("netlify.toml", () => {
     expect(section("build")).toMatch(/^\s*command = "npm run build"/m);
     expect(section("build")).toMatch(/^\s*publish = "dist"/m);
   });
-  it("uses netlify/functions with esbuild and ships the agent files console chat reads", () => {
+  it("uses netlify/functions with esbuild and ships exactly the agent files console chat reads", () => {
     const f = section("functions");
     expect(f).toMatch(/^\s*directory = "netlify\/functions"/m);
     expect(f).toMatch(/^\s*node_bundler = "esbuild"/m);
-    expect(f).toMatch(/^\s*included_files = \[[^\]]*"\.claude\/agents\/\*\.md"[^\]]*"knowledge\/\*\*"[^\]]*\]/m);
+    const list = /included_files = \[([^\]]*)\]/.exec(f)?.[1] ?? "";
+    const items = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect(items).toEqual([
+      ".claude/agents/*.md", ".claude/skills/*/SKILL.md", "knowledge/*/docs/**", "knowledge/*/examples/**", "!knowledge/**/node_modules/**",
+    ]);
   });
   it("has a dev block on port 8888 that targets Vite", () => {
     expect(section("dev")).toMatch(/^\s*port = 8888/m);
@@ -87,7 +108,13 @@ describe("netlify.toml", () => {
   });
   it("wires the CSP step into the build", () => {
     const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
-    expect(pkg.scripts["build"]).toMatch(/build:app && npm run write-csp && npm run check:secrets/);
+    const steps = (pkg.scripts["build"] ?? "").split(" && ");
+    expect(steps).toEqual([
+      "npm run check", "npm run check:keys", "npm run build:app", "npm run check:model-ids",
+      "npm run write-csp", "npm run check:secrets", "npm run check:tree-clean",
+    ]);
+    expect(pkg.scripts["typecheck"]).toMatch(/tsconfig\.functions\.json/);
+    expect(pkg.scripts["test:sql"]).toBe("node tests/sql/prove-rls.ts");
     expect(pkg.scripts["dev:netlify"]).toBe("netlify dev");
   });
 });
