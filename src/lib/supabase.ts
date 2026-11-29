@@ -93,16 +93,47 @@ export async function getAccessToken(): Promise<string | null> {
   return (await getSession())?.access_token ?? null;
 }
 
+// Only used to normalise paths ("/api/x/../y") the way fetch() will; never contacted.
+const PATH_BASE = "https://same-origin.invalid";
+
+/** Normalised pathname of a same-origin /api/* path, or null for anything else (other hosts, "//x", "\\x"). */
+export function apiPathname(path: string): string | null {
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return null;
+  let url: URL;
+  try { url = new URL(path, PATH_BASE); } catch { return null; }
+  if (url.origin !== PATH_BASE || !url.pathname.startsWith("/api/")) return null;
+  return url.pathname;
+}
+
 /**
- * fetch() for our own /api/* routes with the caller's access token attached. Only same-origin relative
- * paths are accepted, so the token can never be sent to another host. 401 = sign in again; 403 = no access.
+ * Public, cached endpoints (D8 #4): the token is never sent there. It isn't needed, it would leak a credential
+ * into a request that shared caches may see, and the server ignores it anyway.
  */
-export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  if (!path.startsWith("/api/") || path.startsWith("//")) throw new Error("apiFetch only calls /api/* on this site");
+export function isPublicApiPath(path: string): boolean {
+  const p = apiPathname(path);
+  return p !== null && (p === "/api/drinks" || p.startsWith("/api/drinks/"));
+}
+
+export interface ApiFetchDeps {
+  getToken: () => Promise<string | null>;
+  fetch: typeof fetch;
+}
+
+/**
+ * fetch() for our own /api/* routes. Signed-in routes get the caller's access token in `Authorization: Bearer`;
+ * public /api/drinks/* gets no Authorization header at all. Only same-origin relative /api/* paths are accepted,
+ * so the token can never be sent to another host. 401 = sign in again; 403 = no access.
+ */
+export async function apiFetch(path: string, init: RequestInit = {}, deps: Partial<ApiFetchDeps> = {}): Promise<Response> {
+  if (apiPathname(path) === null) throw new Error("apiFetch only calls /api/* on this site");
+  const doFetch = deps.fetch ?? fetch;
   const headers = new Headers(init.headers);
-  const token = await getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(path, { ...init, headers, credentials: "same-origin" });
+  headers.delete("Authorization"); // only this function decides whether a token goes out
+  if (!isPublicApiPath(path)) {
+    const token = await (deps.getToken ?? getAccessToken)();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+  }
+  return doFetch(path, { ...init, headers, credentials: "same-origin" });
 }
 
 /** Sign out on this device only (the default scope would sign out every device). */

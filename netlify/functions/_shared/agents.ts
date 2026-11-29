@@ -12,7 +12,10 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { resolveModel, type ModelAlias } from "./models";
+import { AGENT_COLORS, type AgentCard } from "../../../src/shared/contracts/console";
+import { resolveModel } from "./models";
+
+export type { AgentCard };
 
 // ---------- limits ----------
 export const AGENT_LIMITS = Object.freeze({
@@ -28,24 +31,13 @@ const KNOWLEDGE_TEXT_EXT = new Set([".md", ".ts", ".mts", ".js", ".mjs", ".json"
 const KNOWLEDGE_SKIP_DIRS = new Set(["node_modules", "test-results", "playwright-report", "dist"]);
 
 export const AGENT_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const COLORS = ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"] as const;
+/** Paths the AgentCard contract accepts for knowledgeFiles. */
+const KNOWLEDGE_PATH_RE = /^knowledge\/[A-Za-z0-9._/-]{1,200}$/;
+const MAX_ROLE_CHARS = 1000;
+const MAX_PERSONALITY_CHARS = 2000;
+const MAX_FIRST_NAME_CHARS = 40;
 
 // ---------- types ----------
-export type AgentCard = {
-  id: string;
-  firstName: string;
-  /** The description without the leading "Name, " (what the agent does). */
-  role: string;
-  modelAlias: ModelAlias;
-  modelLabel: string;
-  color: (typeof COLORS)[number] | null;
-  /** First paragraph under `## Personality`. */
-  personality: string;
-  skills: string[];
-  /** Repo-relative paths under knowledge/<id>/ (paths only, never contents). */
-  knowledgeFiles: string[];
-};
-
 export type AgentPrompt = {
   card: AgentCard;
   /** API model ID from models.ts. */
@@ -147,22 +139,28 @@ export function parseAgentFile(fileId: string, source: string): ParsedAgent {
   });
   if (fm.name !== fileId) throw new FrontmatterError("name does not match file name");
   const model = resolveModel(fm.model);
+  // D8 follow-up: an unknown model is refused, never silently replaced. The agent is skipped (and logged).
+  if (!model.ok) throw new FrontmatterError("model not on the allow-list");
   const { firstName, role } = splitDescription(fm.description, body, fm.name);
-  const color = (COLORS as readonly string[]).includes(fm.color ?? "") ? (fm.color as AgentCard["color"]) : null;
+  const color = (AGENT_COLORS as readonly string[]).includes(fm.color ?? "") ? (fm.color as AgentCard["color"]) : null;
   return {
     card: {
       id: fm.name,
-      firstName,
-      role,
+      firstName: clip(firstName, MAX_FIRST_NAME_CHARS) || fm.name.slice(0, MAX_FIRST_NAME_CHARS),
+      role: clip(role, MAX_ROLE_CHARS) || fm.name,
       modelAlias: model.alias,
       modelLabel: model.label,
       color,
-      personality: firstPersonalityParagraph(body),
+      personality: clip(firstPersonalityParagraph(body), MAX_PERSONALITY_CHARS),
       skills: fm.skills ?? [],
     },
     apiModel: model.id,
     body: body.trim(),
   };
+}
+
+function clip(s: string, max: number): string {
+  return s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`;
 }
 
 /** "Theo, Builds and runs …" → firstName "Theo", role "Builds and runs …". Body `You are **Theo**` wins for the name. */
@@ -262,7 +260,8 @@ export async function listKnowledgeFiles(root: string, id: string): Promise<stri
       if (e.isDirectory()) {
         if (!KNOWLEDGE_SKIP_DIRS.has(e.name)) await walk(childRel);
       } else if (e.isFile() && KNOWLEDGE_TEXT_EXT.has(path.extname(e.name).toLowerCase())) {
-        found.push(`knowledge/${id}/${childRel}`);
+        const rel = `knowledge/${id}/${childRel}`;
+        if (KNOWLEDGE_PATH_RE.test(rel)) found.push(rel);
       }
       if (found.length >= AGENT_LIMITS.maxKnowledgeFiles) return;
     }

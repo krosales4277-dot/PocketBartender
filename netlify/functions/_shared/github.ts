@@ -38,32 +38,38 @@ export class GitHubError extends Error {
   }
 }
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 /**
- * Read config from env. GITHUB_API_URL is optional (tests point it at a local mock); it must be https,
- * or http on 127.0.0.1 / localhost. Never includes values in errors.
+ * Read config from env. Never includes values in errors.
+ * GITHUB_API_URL (test-only, D8 follow-up) is honoured ONLY under `netlify dev` (NETLIFY_DEV=true) and only
+ * for a loopback host; anywhere else it is ignored and the API base stays https://api.github.com.
  */
 export function githubConfigFromEnv(env: Record<string, string | undefined> = process.env): GitHubConfig {
   const token = env.GITHUB_TOKEN?.trim() ?? "";
   const full = env.GITHUB_REPO?.trim() ?? "";
   const branch = env.GITHUB_BRANCH?.trim() || "main";
-  const apiUrl = (env.GITHUB_API_URL?.trim() || DEFAULT_GITHUB_API_URL).replace(/\/+$/, "");
   const m = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/.exec(full);
   if (!token) throw new GitHubError("github_config", 503, "GITHUB_TOKEN missing");
   if (!m || !m[1] || !m[2]) throw new GitHubError("github_config", 503, "GITHUB_REPO missing or malformed");
   if (!/^[A-Za-z0-9._/-]{1,100}$/.test(branch) || branch.includes("..") || branch.startsWith("/") || branch.endsWith("/")) {
     throw new GitHubError("github_config", 503, "GITHUB_BRANCH malformed");
   }
+  return { token, owner: m[1], repo: m[2], branch, apiUrl: apiUrlFromEnv(env) };
+}
+
+/** The API base: fixed, except a loopback override under netlify dev (tests). */
+export function apiUrlFromEnv(env: Record<string, string | undefined>): string {
+  const raw = env.GITHUB_API_URL?.trim();
+  if (!raw || env.NETLIFY_DEV !== "true") return DEFAULT_GITHUB_API_URL;
   let url: URL;
   try {
-    url = new URL(apiUrl);
+    url = new URL(raw);
   } catch {
-    throw new GitHubError("github_config", 503, "GITHUB_API_URL malformed");
+    return DEFAULT_GITHUB_API_URL;
   }
-  const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
-  if (!(url.protocol === "https:" || (url.protocol === "http:" && local))) {
-    throw new GitHubError("github_config", 503, "GITHUB_API_URL must be https (or http on localhost)");
-  }
-  return { token, owner: m[1], repo: m[2], branch, apiUrl };
+  const ok = (url.protocol === "http:" || url.protocol === "https:") && LOOPBACK_HOSTS.has(url.hostname) && !url.username && !url.password && !url.search && !url.hash;
+  return ok ? `${url.origin}${url.pathname.replace(/\/+$/, "")}` : DEFAULT_GITHUB_API_URL;
 }
 
 // ---------- low-level client ----------
@@ -118,7 +124,11 @@ function shape<T>(schema: z.ZodType<T>, r: GhResult, method: string, label: stri
   return parsed.data;
 }
 
-const Sha = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/);
+/** Git object SHAs: exactly 40 lowercase hex characters (SHA-1 repositories). */
+const Sha = z.string().regex(/^[0-9a-f]{40}$/);
+export function isCommitSha(v: unknown): v is string {
+  return Sha.safeParse(v).success;
+}
 const RefResponse = z.object({ object: z.object({ sha: Sha }) });
 const CommitResponse = z.object({ sha: Sha, tree: z.object({ sha: Sha }) });
 const ShaResponse = z.object({ sha: Sha });
@@ -168,18 +178,38 @@ export async function getBlobSha(gh: GitHubClient, path: string, ref: string): P
   return { sha: c.sha, type: c.type };
 }
 
-/** Read a UTF-8 text file (≤ 1 MB) at `ref` for read_file and diff bases. Null if missing. */
-export async function readTextFile(gh: GitHubClient, path: string, ref: string): Promise<{ sha: string; text: string } | null> {
+export type RepoFile =
+  | { kind: "text"; sha: string; text: string }
+  | { kind: "missing" }
+  | { kind: "not_a_file" }
+  | { kind: "too_large" }
+  | { kind: "binary" };
+
+/** Read one file at `ref` and say what it is. Only UTF-8 text ≤ 1 MB comes back as text. */
+export async function readRepoFile(gh: GitHubClient, path: string, ref: string): Promise<RepoFile> {
   if (!isSafeRepoPath(path)) throw new GitHubError("github_rejected", 400, "unsafe path");
   const r = await gh("GET", `/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`, "GET contents");
-  if (r.status === 404) return null;
+  if (r.status === 404) return { kind: "missing" };
   if (r.status !== 200) fail("GET", "contents", r);
-  if (Array.isArray(r.json)) return null;
+  if (Array.isArray(r.json)) return { kind: "not_a_file" };
   const c = shape(ContentResponse, r, "GET", "contents");
-  if (c.type !== "file" || c.size > MAX_READ_BYTES || c.encoding !== "base64" || c.content === undefined) return null;
+  if (c.type !== "file") return { kind: "not_a_file" };
+  if (c.size > MAX_READ_BYTES || c.encoding !== "base64" || c.content === undefined) return { kind: "too_large" };
   const bytes = Buffer.from(c.content, "base64");
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); // throws on binary
-  return { sha: c.sha, text };
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return { kind: "binary" };
+  }
+  if (text.includes("\u0000")) return { kind: "binary" };
+  return { kind: "text", sha: c.sha, text };
+}
+
+/** Read a UTF-8 text file (≤ 1 MB) at `ref`. Null if missing, not a file, too large or binary. */
+export async function readTextFile(gh: GitHubClient, path: string, ref: string): Promise<{ sha: string; text: string } | null> {
+  const f = await readRepoFile(gh, path, ref);
+  return f.kind === "text" ? { sha: f.sha, text: f.text } : null;
 }
 
 // ---------- commit ----------
@@ -191,6 +221,12 @@ export type CommitInput = {
   summary: string;
   /** Proposal id; doubles as the idempotency key (written as the `Proposal:` trailer). */
   proposalId: string;
+  /**
+   * Called with the head SHA after the idempotency and base-SHA checks, right before anything is written.
+   * The approve pipeline records it (write-ahead) and throws if it lost ownership of the proposal: then
+   * nothing is committed.
+   */
+  beforeCommit?: (headSha: string) => Promise<void>;
 };
 
 export type CommitResult =
@@ -259,6 +295,8 @@ export async function commitFiles(cfg: GitHubConfig, input: CommitInput, fetchIm
       return { status: "conflict", reason: `${f.path} changed since the proposal`, path: f.path };
     }
   }
+
+  if (input.beforeCommit) await input.beforeCommit(headSha);
 
   // 4. Tree on top of the head's tree.
   const head = await gh("GET", `/git/commits/${headSha}`, "GET commit");

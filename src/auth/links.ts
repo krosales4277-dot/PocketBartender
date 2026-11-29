@@ -61,11 +61,21 @@ export function parseAuthLink(href: string, page: AuthPage): ParsedLink {
   return { kind: "none" };
 }
 
-/** Only same-site app paths may be used as the "go back to" target after sign-in. */
+/**
+ * Only same-site app paths may be used as the "go back to" target after sign-in. The raw value AND its
+ * percent-decoded form are checked, so "/%2F/evil", "/%5Cevil" or "/%09/evil" can't turn into "//evil" later.
+ */
 export function safeNextPath(value: unknown): string {
-  if (typeof value !== "string") return "/";
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || [...value].some((c) => c.charCodeAt(0) < 0x20 || c === "\u007f")) return "/";
-  if (value.startsWith("/auth/") || value.startsWith("/api/") || value.length > 200) return "/";
+  if (typeof value !== "string" || value.length > 200) return "/";
+  let decoded: string;
+  try { decoded = decodeURIComponent(value); } catch { return "/"; }
+  for (const v of [value, decoded]) {
+    if (!v.startsWith("/") || v.startsWith("//") || v.includes("\\")) return "/";
+    // Control characters (tab, newline…) are stripped by the URL parser, so "/\t/evil" would become "//evil".
+    if ([...v].some((c) => c.charCodeAt(0) < 0x20 || c === "\u007f")) return "/";
+    const lower = v.toLowerCase(); // authPageFor() matches case-insensitively, so refuse "/AUTH/…" too
+    if (lower.startsWith("/auth/") || lower.startsWith("/api/")) return "/";
+  }
   return value;
 }
 
