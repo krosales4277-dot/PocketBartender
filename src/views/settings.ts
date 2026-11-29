@@ -1,5 +1,6 @@
 import { h } from "../lib/dom";
 import { AGE_NOTICE_TEXT } from "../lib/age-notice";
+import { accountSection } from "./account";
 import { installState, onInstallChange, promptInstall } from "../install";
 
 let stopListening: (() => void) | null = null;
@@ -41,6 +42,7 @@ function installSection(): HTMLElement {
 export function settingsView(): HTMLElement {
   return h("div", {},
     h("h1", { tabindex: "-1" }, "Settings"),
+    accountSection(),
     installSection(),
     h("section", { class: "card", "aria-labelledby": "about-title" },
       h("h2", { id: "about-title" }, "About"),
@@ -49,7 +51,7 @@ export function settingsView(): HTMLElement {
     ),
     h("section", { class: "card", "aria-labelledby": "privacy-title" },
       h("h2", { id: "privacy-title" }, "Privacy"),
-      h("p", {}, "This version doesn't collect or send any personal data. There's no account and no tracking."),
+      h("p", {}, "The app has no tracking. If you create an account, we keep only your email address and sign-in details, to let you sign in."),
     ),
   );
 }

@@ -10,14 +10,26 @@ import { snapView } from "./views/snap";
 import { barView } from "./views/bar";
 import { settingsView } from "./views/settings";
 import { notFoundView } from "./views/not-found";
+import { comingSoonView } from "./views/coming-soon";
+import type { Unmount } from "./shared/contracts/mount";
 
-const VIEWS: Record<RouteId, () => HTMLElement> = {
+const VIEWS: Record<Exclude<RouteId, "auth">, (title: string) => HTMLElement> = {
   home: homeView,
   snap: snapView,
   bar: barView,
   settings: settingsView,
+  results: comingSoonView,
+  drink: comingSoonView,
+  favourites: comingSoonView,
+  "how-it-works": comingSoonView,
+  resources: comingSoonView,
+  console: comingSoonView,
   "not-found": notFoundView,
 };
+
+// The /auth/* landing pages load their own chunk. `leave` runs when the route changes.
+let leave: Unmount | null = null;
+let renderToken = 0;
 
 const main = h("main", { id: "main", class: "app", tabindex: "-1" });
 const tabbar = h("nav", { class: "tabbar", "aria-label": "Main" });
@@ -32,9 +44,32 @@ const offline = h("div", { class: "toast", role: "status", hidden: true },
 const update = h("div", { class: "toast", role: "status", hidden: true },
   h("p", {}, ""), h("button", { type: "button", class: "btn btn-primary", hidden: true }, ""));
 
+function mountAuthRoute(token: number, moveFocus: boolean): void {
+  void import("./auth").then(({ mountAuthPage }) => {
+    if (token !== renderToken) return; // the person already moved on
+    const holder = h("div", {});
+    main.replaceChildren(holder);
+    // mountAuthPage returns whether the path was an /auth/* page (or, per the shared Mount contract, an Unmount).
+    const result = mountAuthPage(holder) as unknown;
+    if (typeof result === "function") leave = result as Unmount;
+    if (moveFocus) main.querySelector("h1")?.focus();
+  }).catch(() => {
+    if (token === renderToken) main.replaceChildren(notFoundView());
+  });
+}
+
 function render(moveFocus: boolean): void {
   const route = matchRoute(window.location.pathname);
-  main.replaceChildren(VIEWS[route.id]());
+  renderToken += 1;
+  try { leave?.(); } catch { /* a failing unmount must not block navigation */ }
+  leave = null;
+  tabbar.hidden = route.bare === true;
+  if (route.id === "auth") {
+    main.replaceChildren(h("h1", { tabindex: "-1" }, route.title));
+    mountAuthRoute(renderToken, moveFocus);
+  } else {
+    main.replaceChildren(VIEWS[route.id](route.title));
+  }
   document.title = route.id === "home" ? "Pocket Bartender" : `${route.title} · Pocket Bartender`;
   for (const a of tabLinks) {
     if (a.dataset.route === route.id) a.setAttribute("aria-current", "page");

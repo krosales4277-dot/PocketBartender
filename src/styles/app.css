@@ -71,3 +71,24 @@ ol.steps li { margin-bottom: var(--space-2); }
 .toast p { margin: 0; }
 
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.tabbar[hidden] { display: none; }
+.btn-danger { color: var(--color-danger); }
+.account-email { overflow-wrap: anywhere; }
+
+/* Sign-in sheet: a native <dialog> opened with showModal(), thick glass, bottom sheet on phones (visual-spec 4.11) */
+.sheet { position: fixed; inset: auto 0 0 0; width: 100%; max-width: 30rem; max-height: 85dvh; margin: 0 auto; overflow-y: auto;
+  padding: var(--space-3) calc(var(--space-5) + env(safe-area-inset-right)) calc(var(--space-6) + env(safe-area-inset-bottom)) calc(var(--space-5) + env(safe-area-inset-left));
+  border: 0; border-radius: var(--radius-l) var(--radius-l) 0 0; color: var(--color-text);
+  background: var(--glass-thick-bg); -webkit-backdrop-filter: var(--glass-thick-filter); backdrop-filter: var(--glass-thick-filter);
+  box-shadow: var(--glass-border), var(--glass-shadow); animation: sheet-in var(--dur-slow) var(--ease-spring); }
+.sheet::backdrop { background: var(--scrim); }
+.sheet-grabber { display: block; width: 36px; height: 5px; margin: 0 auto var(--space-2); border-radius: var(--radius-pill); background: var(--color-text-muted); }
+.sheet-body > .auth-sheet h2 { font-size: var(--text-title3); line-height: var(--lh-title3); }
+@keyframes sheet-in { from { transform: translateY(2rem); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .sheet { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@supports not (backdrop-filter: blur(1px)) { .sheet { background: var(--color-surface); } }
+@media (min-width: 40rem) { .sheet { inset: 50% 0 auto 0; transform: translateY(-50%); border-radius: var(--radius-l); animation: none; } }

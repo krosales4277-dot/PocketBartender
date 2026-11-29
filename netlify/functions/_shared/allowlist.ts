@@ -244,7 +244,6 @@ function reachesHumanOnlyCode(text: string, path: string): boolean {
   return false;
 }
 
-const PROSE_FILE = /\.(md|markdown|txt)$/i;
 /** Files that run: JS/TS (any flavour), plus HTML and SVG because they can hold scripts. */
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|html?|svg)$/i;
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i;

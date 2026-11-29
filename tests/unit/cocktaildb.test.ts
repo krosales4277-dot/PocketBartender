@@ -9,6 +9,7 @@ import { reasons } from "../../src/lib/reasons";
 const fx = (n: string) => readFileSync(new URL(`../fixtures/cocktaildb/${n}`, import.meta.url), "utf8");
 const ok = (body: string) => new Response(body, { status: 200 });
 const RawFor = (o: Record<string, unknown>) => o as Parameters<typeof toRecipe>[0];
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameter types the mock calls
 const fakeFetch = (f: (u: RequestInfo | URL) => Response | Promise<Response>) => vi.fn(async (u: RequestInfo | URL, _init?: RequestInit) => f(u));
 const client = (body: string, apiKey?: string) =>
   createCocktailDbClient({ apiKey, fetchImpl: (async () => ok(body)) as typeof fetch, sleep: async () => {} });
@@ -78,6 +79,7 @@ describe("premium detection and endpoints", () => {
     expect(list.map((d) => d.id)).toEqual(["11007", "11118"]);
   });
   it("puts the key in the URL path only for upstream, never in errors", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameter types the mock calls
     const f = vi.fn(async (_u: RequestInfo | URL) => new Response("no", { status: 404 }));
     const c = createCocktailDbClient({ apiKey: "secret-key-xyz", fetchImpl: f as unknown as typeof fetch });
     const err = await c.lookup("1").catch((e: Error) => e);
@@ -246,6 +248,7 @@ describe("deadlines with a fake clock (Vera F1)", () => {
   const harness = (attemptCostMs: number, respond: () => Response | "throw-timeout") => {
     const clock = { t: 0 };
     const sleeps: number[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameter types the mock calls
     const f = vi.fn(async (_u: RequestInfo | URL, _init?: RequestInit) => {
       clock.t += attemptCostMs;
       const r = respond();

@@ -32,7 +32,7 @@ export function homeView(): HTMLElement {
       h("span", { class: "badge" }, "Coming soon"),
       h("h2", { id: "status-title" }, "We're still setting up the bar"),
       h("p", {}, "This first version is the app's frame. Reading photos, suggesting drinks and saving your bar are being built next."),
-      h("p", { class: "muted" }, "This version doesn't collect or send any personal data."),
+      h("p", { class: "muted" }, "No tracking. Nothing is collected unless you create an account."),
       h("div", { class: "actions" },
         h("a", { class: "btn btn-primary", href: "/snap" }, "See what Snap will do"),
         h("a", { class: "btn btn-secondary", href: "/settings#install" }, "How to install"),
