@@ -2,6 +2,8 @@
 
 Recorded live on 2026-11-28 with `search.php?s=<name>` (key `1`, at most 1 request per second). Names come from `IBA_CLASSIC_NAMES` in `src/data/classic-picks.ts` (Lou). Always `lookup.php?i=<id>` before showing a recipe.
 
+**How these ids are used: `lookup.php?i=<id>` only.** The picks function never searches by name at run time and never trusts a name match; it looks each id up, validates the row and shows what TheCocktailDB returns. If a lookup is empty, that pick is skipped, never replaced by a guess. The table in `src/data/classic-picks.ts` (`IBA_CLASSICS`, `{ name, id }`) is the source of truth for the list; this note records where the ids came from. Spot-checked 2026-11-29: all 62 ids in Lou's file equal the ids below (only display names differ in the renames).
+
 What we rely on here is that the record exists in TheCocktailDB. IBA membership of each drink must still be checked against iba-world.com later. "IBA flag" below means TheCocktailDB marks the record (`strIBA` set or tag `IBA`) and is only a hint; for example Last Word and Tom Collins have no flag but are IBA drinks.
 
 ## Found (exact or near-exact name match)
@@ -70,14 +72,19 @@ What we rely on here is that the record exists in TheCocktailDB. IBA membership 
 | White Lady | 17194 | White Lady | yes |
 | White Russian | 12528 | White Russian | no |
 
-## Not found: skip, never invent
+## Decisions (D8 follow-up, 2026-11-28)
+
+* **Dropped, no TheCocktailDB record:** Brandy Crusta, Hanky Panky, Vieux Carre (Vieux Carré). Never invent a recipe for them.
+* **Martinez = 17256 ("Martinez 2").** Why: TheCocktailDB has two records, `17256` "Martinez 2" and `11720` "Martinez Cocktail". Live check on 2026-11-29: 17256 lists Gin, Sweet Vermouth, Maraschino Liqueur and Angostura Bitters, which is the ingredient set of the IBA Martinez; 11720 lists Gin, Dry Vermouth, Triple sec, Orange bitters and a cherry, an older variant. Neither record carries `strIBA` or an `IBA` tag, so the IBA status of this pick rests on this judgement, not on the flag.
+* **Renames (our name differs from the record's):** "Last Word" is stored as "The Last Word" (17247); "Tuxedo" as "Tuxedo Cocktail" (12420); "Ramos Fizz" as "Ramos Gin Fizz" (178367). Lou's file already uses "The Last Word" and "Tuxedo Cocktail"; the table below keeps the older display names in the first column.
+
+## Not found: dropped, never invent
 
 | Our name | Result |
 |---|---|
 | Brandy Crusta | No record (`s=Brandy Crusta`, `s=Crusta`). |
 | Hanky Panky | No record (`s=Hanky Panky`, `s=Hanky`). |
 | Vieux Carre | No record (`s=Vieux Carre`, `s=Vieux Carré`, `s=Vieux`). |
-| Martinez | Not an exact match. Only `17256` "Martinez 2" and `11720` "Martinez Cocktail" exist. Which, if either, is the IBA drink is for Lou to judge from the recipe; do not assume. |
 
 ## Notes
 
