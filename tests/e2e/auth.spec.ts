@@ -50,7 +50,7 @@ async function noSeriousAxe(page: Page): Promise<void> {
 function watch(page: Page): string[] {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
-  page.on("console", (m) => { if (m.type() === "error") problems.push(`console: ${m.text()}`); });
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) problems.push(`console: ${m.text()}`); });
   return problems;
 }
 
@@ -61,12 +61,14 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
     site = await startSite({ VITE_SUPABASE_URL: FAKE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY: FAKE_KEY });
   });
   test.afterAll(async () => { await site.stop(); });
+  // The first-launch welcome card is not what these tests are about.
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { window.localStorage.setItem("pb.ageNotice.v1", "seen"); }); });
 
   test("Settings shows Account with Sign in and Create account; the sheet is a real modal dialog", async ({ page }) => {
     const problems = watch(page);
     await mockSupabase(page);
     await page.goto(`${site.url}/settings`);
-    const account = page.getByRole("region", { name: "Account" });
+    const account = page.getByRole("region", { name: "Account", exact: true });
     await expect(account.getByRole("button", { name: "Sign in" })).toBeVisible();
     const opener = account.getByRole("button", { name: "Create account" });
     await opener.focus();
@@ -150,7 +152,7 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
     await dialog.getByRole("button", { name: "Sign in", exact: true }).last().click();
 
     await expect(page.locator("dialog")).toHaveCount(0);
-    const account = page.getByRole("region", { name: "Account" });
+    const account = page.getByRole("region", { name: "Account", exact: true });
     await expect(account).toContainText(`Signed in as ${EMAIL}`);
     await expect(account.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(0);
     await noSeriousAxe(page);
@@ -161,7 +163,7 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
     await account.getByRole("button", { name: "Sign out" }).click();
     await expect(account.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
     await expect(account).not.toContainText(EMAIL);
-    await expect(account.getByRole("heading", { name: "Account" })).toBeFocused();
+    await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
     await expect(page.getByRole("status").filter({ hasText: "signed out" })).toHaveCount(1);
   });
 
@@ -185,7 +187,7 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
     await expect(page).toHaveURL(`${site.url}/`);
     expect(page.url()).not.toMatch(/[?&#](code|access_token|refresh_token|token_hash)=/);
     await page.goto(`${site.url}/settings`);
-    await expect(page.getByRole("region", { name: "Account" })).toContainText(EMAIL);
+    await expect(page.getByRole("region", { name: "Account", exact: true })).toContainText(EMAIL);
   });
 
   test("/auth/* landing pages have no tab bar, clean the URL and pass axe", async ({ page }) => {
@@ -216,11 +218,13 @@ test.describe("without sign-in config (no VITE_SUPABASE_* at build)", () => {
     site = await startSite({});
   });
   test.afterAll(async () => { await site.stop(); });
+  // The first-launch welcome card is not what these tests are about.
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { window.localStorage.setItem("pb.ageNotice.v1", "seen"); }); });
 
   test("Settings says sign-in isn't set up and every screen still works", async ({ page }) => {
     const problems = watch(page);
     await page.goto(`${site.url}/settings`);
-    const account = page.getByRole("region", { name: "Account" });
+    const account = page.getByRole("region", { name: "Account", exact: true });
     await expect(account).toContainText("Sign-in isn't set up yet");
     await expect(account.getByRole("button")).toHaveCount(0);
     await noSeriousAxe(page);

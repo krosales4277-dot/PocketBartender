@@ -72,15 +72,15 @@ export class FavouritesState {
   async put(fav: Favourite): Promise<void> {
     await this.load();
     this.map.set(fav.id, fav);
+    await this.kv().put("favourites", fav).catch(() => undefined); // saved before the screen says so
     this.emit();
-    await this.kv().put("favourites", fav).catch(() => undefined);
   }
   async remove(id: string): Promise<Favourite | undefined> {
     await this.load();
     const prev = this.map.get(id);
     this.map.delete(id);
-    this.emit();
     await this.kv().delete("favourites", id).catch(() => undefined);
+    this.emit();
     return prev;
   }
   async toggle(recipe: Recipe): Promise<boolean> {

@@ -154,21 +154,21 @@ export class BarState {
     if (!n || this.has(n)) return false;
     const item: BarItem = { name: n, addedAt: now };
     this.list = [...this.list, item];
+    await this.kv().put("bar", item).catch(() => undefined); // saved before the screen says so
     this.emit();
-    await this.kv().put("bar", item).catch(() => undefined);
     return true;
   }
   async remove(name: string): Promise<void> {
     await this.load();
     this.list = this.list.filter((i) => i.name !== name);
-    this.emit();
     await this.kv().delete("bar", name).catch(() => undefined);
+    this.emit();
   }
   async clear(): Promise<void> {
     await this.load();
     this.list = [];
-    this.emit();
     await this.kv().clear("bar").catch(() => undefined);
+    this.emit();
   }
   subscribe(fn: () => void): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   private emit(): void { this.listeners.forEach((fn) => fn()); }

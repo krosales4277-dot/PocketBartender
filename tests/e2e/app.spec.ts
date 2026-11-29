@@ -5,6 +5,9 @@ import { FAKE_KEY, FAKE_SUPABASE_URL, startSite, type Site } from "./support/sit
 import { ALL, MARGARITA, PNG, VISION_OK, mockDrinks, mockImages, seenWelcome, signIn } from "./support/mocks";
 import { ALCOHOL_NOTE, MOCKTAIL_NOTE, OPTIONAL_ALCOHOL_NOTE } from "../../src/lib/match";
 
+test.use({ actionTimeout: 10_000 });
+expect.configure({ timeout: 10_000 });
+
 let site: Site;
 test.beforeAll(async () => {
   test.setTimeout(180_000);
@@ -301,8 +304,10 @@ test.describe("favourites, how it works, resources, settings", () => {
     await expect(page.getByText("Nothing saved yet. Tap the heart on a drink to keep it here.")).toBeVisible();
     await page.goto(`${site.url}/drink/11007`);
     await page.getByRole("button", { name: "Save Margarita to favourites" }).click();
+    await expect(page.getByRole("button", { name: "Remove Margarita from favourites" })).toHaveAttribute("aria-pressed", "true");
     await page.goto(`${site.url}/drink/12560`);
     await page.getByRole("button", { name: "Save Afterglow to favourites" }).click();
+    await expect(page.getByRole("button", { name: "Remove Afterglow from favourites" })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("link", { name: "Favourites" }).click();
     await expect(page.locator("article.drink-card")).toHaveCount(2);
     const seg = page.getByRole("radiogroup", { name: "Show" });

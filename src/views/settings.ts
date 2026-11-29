@@ -80,7 +80,6 @@ export const settingsView: View = (ctx) => {
 
   root.append(h("h1", { tabindex: "-1" }, "Settings"),
     accountSection(),
-    h("section", { class: "card", "aria-labelledby": "acct-del" }, h("h2", { id: "acct-del" }, "Delete your account"), h("p", {}, COPY.deleteSoon)),
     h("section", { class: "card", "aria-labelledby": "theme-title" }, h("h2", { id: "theme-title" }, "Appearance"), theme),
     installRow,
     h("section", { class: "card", "aria-labelledby": "drinks-title" }, h("h2", { id: "drinks-title" }, "Drinks"),

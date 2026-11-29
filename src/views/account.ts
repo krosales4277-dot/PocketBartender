@@ -1,6 +1,7 @@
 // Settings > Account: sign in / create account (sheet), or the signed-in email and Sign out.
 // The auth client and sheet load lazily, so the app shell stays small and works with no Supabase config.
 import { h } from "../lib/dom";
+import { COPY } from "./copy";
 import { openAuthSheet, type SheetMode } from "./auth-dialog";
 
 let stopListening: (() => void) | null = null;
@@ -11,7 +12,7 @@ export function accountSection(): HTMLElement {
   const heading = h("h2", { id: "account-title", tabindex: "-1" }, "Account");
   const body = h("div", {}, h("p", { class: "muted" }, "Loading…"));
   const status = h("p", { class: "visually-hidden", role: "status" });
-  const section = h("section", { class: "card", id: "account", "aria-labelledby": "account-title" }, heading, body, status);
+  const section = h("section", { class: "card", id: "account", "aria-labelledby": "account-title" }, heading, body, h("p", { class: "muted small" }, COPY.deleteSoon), status);
 
   stopListening?.();
   stopListening = null;
@@ -34,7 +35,7 @@ export function accountSection(): HTMLElement {
   };
 
   const signedIn = (email: string, signOut: () => Promise<void>): void => {
-    const out = h("button", { type: "button", class: "btn btn-secondary btn-danger" }, "Sign out");
+    const out = h("button", { type: "button", class: "btn btn-secondary" }, "Sign out");
     out.addEventListener("click", () => {
       out.disabled = true;
       void signOut().then(() => {
