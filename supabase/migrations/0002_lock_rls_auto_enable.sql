@@ -5,6 +5,6 @@
 -- `public` schema it was callable by anon and authenticated through /rest/v1/rpc. Event triggers do not
 -- check EXECUTE when they fire, so revoking it keeps the trigger working and closes the RPC path.
 --
--- Applied to the production project (iwsdtnzikaozbfbadquh) on 2026-11-29 by the main session with the
+-- Applied to the production project on 2026-11-29 by the main session with the
 -- lead's approval, via the Supabase connector. Apply to the preview project too.
 revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
