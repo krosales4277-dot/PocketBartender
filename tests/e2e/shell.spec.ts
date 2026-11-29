@@ -81,6 +81,7 @@ test("service worker registers, controls the page and serves the shell offline",
 });
 
 test("Settings shows the install row and its help sheet", async ({ page }) => {
+  await seen(page);
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Install the app" })).toBeVisible();
   await page.getByRole("button", { name: "Install app" }).click();
