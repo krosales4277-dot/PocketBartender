@@ -180,7 +180,15 @@ export async function verifyAccessToken(token: string, env: AuthEnv, d: AuthDeps
   const jwk = await findKey(header.kid, env, d);
   if (!jwk || jwk.kty !== alg.kty || (jwk.alg && jwk.alg !== header.alg) || (jwk.use && jwk.use !== "sig")) throw new AuthError("invalid_token");
   // Import only the public-key fields (kid/key_ops/use/alg dropped; alg was checked above).
-  const pub: JsonWebKey = jwk.kty === "EC" ? { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y } : { kty: jwk.kty, n: jwk.n, e: jwk.e };
+  // Every public-key field must be a string; a missing one means the key is unusable (fail closed).
+  let pub: JsonWebKey;
+  if (jwk.kty === "EC") {
+    if (typeof jwk.crv !== "string" || typeof jwk.x !== "string" || typeof jwk.y !== "string") throw new AuthError("invalid_token");
+    pub = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+  } else {
+    if (typeof jwk.n !== "string" || typeof jwk.e !== "string") throw new AuthError("invalid_token");
+    pub = { kty: jwk.kty, n: jwk.n, e: jwk.e };
+  }
   const ok = await crypto.subtle.importKey("jwk", pub, alg.importParams, false, ["verify"])
     .then((key) => crypto.subtle.verify(alg.verifyParams, key, b64urlBytes(s), new TextEncoder().encode(`${h}.${p}`)))
     .catch(() => false);
