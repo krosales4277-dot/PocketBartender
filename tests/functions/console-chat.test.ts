@@ -24,7 +24,7 @@ beforeEach(() => {
   resetJwksCache();
   budgets = new FakeBlobStore();
   proposals = new FakeBlobStore();
-  gh = new FakeGitHub({ "src/lib/match.ts": "export const a = 1;\n" });
+  gh = new FakeGitHub({ "src/lib/bar-notes.ts": "export const a = 1;\n" });
 });
 
 const ENV = {
@@ -166,10 +166,10 @@ describe("console-chat stream", () => {
   it("read_file reads allowed paths from main and refuses the rest; propose_change stores a pending proposal", async () => {
     const { anthropic, deps } = setup([
       { content: [
-        { type: "tool_use", id: "t1", name: "read_file", input: { path: "src/lib/match.ts" } },
+        { type: "tool_use", id: "t1", name: "read_file", input: { path: "src/lib/bar-notes.ts" } },
         { type: "tool_use", id: "t2", name: "read_file", input: { path: "netlify.toml" } },
       ], stop_reason: "tool_use" },
-      { content: [{ type: "tool_use", id: "t3", name: "propose_change", input: { summary: "Bump a", files: [{ path: "src/lib/match.ts", action: "update", content: "export const a = 2;\n" }] } }], stop_reason: "tool_use" },
+      { content: [{ type: "tool_use", id: "t3", name: "propose_change", input: { summary: "Bump a", files: [{ path: "src/lib/bar-notes.ts", action: "update", content: "export const a = 2;\n" }] } }], stop_reason: "tool_use" },
       { content: [{ type: "text", text: "Proposed." }], stop_reason: "end_turn" },
     ]);
     const ev = await events(await handle(post(hello, admin().token), deps));
@@ -179,7 +179,7 @@ describe("console-chat stream", () => {
     const proposal = ev.find((e) => e.type === "proposal");
     expect(proposal).toMatchObject({ type: "proposal", proposalId: expect.stringMatching(/^p-\d{8}-[0-9a-f]{12}$/) as string });
     const id = proposal?.type === "proposal" ? proposal.proposalId : "";
-    expect(proposals.peek(id)).toMatchObject({ status: "pending", agent: AGENT, files: [{ path: "src/lib/match.ts", action: "update" }] });
+    expect(proposals.peek(id)).toMatchObject({ status: "pending", agent: AGENT, files: [{ path: "src/lib/bar-notes.ts", action: "update" }] });
     expect(ev.filter((e) => e.type === "tool").map((e) => (e.type === "tool" ? `${e.name}:${e.status}` : ""))).toEqual([
       "read_file:running", "read_file:done", "read_file:running", "read_file:error", "propose_change:running", "propose_change:done",
     ]);

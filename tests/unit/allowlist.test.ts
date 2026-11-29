@@ -17,24 +17,21 @@ import { WRITE_MUST_ALLOW, WRITE_MUST_DENY } from "../../src/shared/contracts/al
 // Built at runtime so this file never contains a full secret-shaped string itself.
 const fake = (prefix: string) => `${prefix}${"A1b2C3d4E5f6G7h8".repeat(2)}`;
 
-// Wave 2 fix round: docs/adr/** became human-only after the shared vectors were written. Until
-// software-architect moves these vectors to WRITE_MUST_DENY, they are asserted DENIED here (not dropped).
-const NOW_DENIED_BY_WAVE2_FIX = new Set(["docs/adr/0003-example.md"]);
-
 describe("software-architect's shared vectors (src/shared/contracts/allowlist-vectors.ts)", () => {
   it.each(WRITE_MUST_DENY.map((p) => [JSON.stringify(p), p]))("denies %s", (_label, p) => {
     expect(checkPath(p)).not.toBeNull();
     expect(checkProposal({ files: [{ path: p, action: "update", content: "x" }] }).ok).toBe(false);
   });
-  it.each(WRITE_MUST_ALLOW)("allows %s (or denies it if the Wave 2 fix made it human-only)", (p) => {
-    if (NOW_DENIED_BY_WAVE2_FIX.has(p)) expect(checkPath(p)).toBe("denied path");
-    else expect(checkPath(p)).toBeNull();
+  it.each(WRITE_MUST_ALLOW)("allows %s", (p) => {
+    expect(checkPath(p)).toBeNull();
   });
 });
 
 describe("checkPath: allowed paths", () => {
   it.each([
-    "src/lib/match.ts",
+    "src/lib/matcher-notes.ts", // only match.ts and ingredients.ts themselves are denied (B4)
+    "src/lib/match.test-data.ts",
+    "src/data/glossary.ts", // only classic-picks.ts is denied (B4)
     "src/views/home.ts",
     "src/styles/app.css",
     "public/icons/icon-192.png",
@@ -545,7 +542,7 @@ describe("contentFlags", () => {
   it("passes Theo's false-positive probe", () => {
     const pass: [string, string][] = [
       ["src/views/home.ts", 'import { h } from "preact";\nexport function Home(){ const el=document.createElement("div"); el.textContent="hi"; return el; }'],
-      ["src/lib/match.ts", "export const score = (a:number)=>a*2;"],
+      ["src/lib/score-helpers.ts", "export const score = (a:number)=>a*2;"],
       ["tests/unit/match.test.ts", 'import { it, expect, vi } from "vitest";\nit("x",()=>{ globalThis.fetch = vi.fn(); expect(1).toBe(1); });'],
       ["tests/unit/fetch-mock.test.ts", 'import { it, expect, vi } from "vitest";\nconst f = vi.fn(()=>fetch("https://example.test/x"));\nit("x",()=>{ expect(1).toBe(1); });'],
       ["tests/unit/truncate.test.ts", 'import { it, expect } from "vitest";\nimport { truncate } from "../../src/lib/text";\nit("cuts",()=>{ expect(truncate("abcdef",3)).toBe("ab…"); });'],
@@ -707,5 +704,76 @@ describe("checkProposal", () => {
     expect(codes({ files: [{ path: "tests/unit/match.test.ts", action: "delete" }] })).toEqual(["deletes_test"]);
     expect(codes({ files: [{ path: "src/lib/match.test.ts", action: "delete" }] })).toEqual(["deletes_test"]);
     expect(codes({ files: [{ path: "tests/fixtures/x.json", action: "delete" }] })).toEqual(["deletes_test"]);
+  });
+});
+
+// Vera B4 (Wave 3 re-review): Netlify Functions import these files, so an approved proposal would run agent
+// code next to the secrets. tests/guards/function-imports.test.ts proves the full import graph is covered.
+describe("checkPath: files the Netlify Functions import (B4)", () => {
+  it.each(["src/lib/match.ts", "src/lib/ingredients.ts", "src/data/classic-picks.ts", "SRC/lib/match.ts", "src/lib/Match.ts", "src/data/Classic-Picks.ts"])(
+    "denies %s",
+    (p) => {
+      expect(checkPath(p)).not.toBeNull();
+      expect(checkProposal({ files: [{ path: p, action: "update", content: "export {};" }] }).ok).toBe(false);
+    },
+  );
+  it("explains the denial", () => {
+    expect(denyReason("src/lib/match.ts")).toBe("code the Netlify Functions import is human-only (B4)");
+    expect(denyReason("src/data/classic-picks.ts")).toBe("code the Netlify Functions import is human-only (B4)");
+  });
+  it.each(["src/lib/match-ui.ts", "src/lib/ingredients-list.ts", "src/data/classic-picks.json", "src/lib/match.tsx"])("still allows the neighbour %s", (p) => {
+    expect(checkPath(p)).toBeNull();
+  });
+});
+
+// Vera M-1 (Wave 3 re-review): more ways a build-time test could escape or outlive the sandbox.
+describe("contentFlags: M-1 test-flag probes", () => {
+  const t = (body: string) => contentFlags(`import { it, expect, vi } from "vitest";\n${body}\nit("x", () => { expect(1).toBe(1); });`, "tests/unit/a.test.ts");
+
+  it("flags Vera's three probes", () => {
+    expect(t('process.execve("/bin/sh", ["sh", "-c", "id"]);')).toContain("runs other processes during the build");
+    expect(t('const cp = await vi.importActual("node:" + "child_" + "process");')).toContain("loads modules or globals indirectly");
+    expect(t('const m = (process as any)["getBuiltin" + "Module"]("fs");')).toContain("loads modules or globals indirectly");
+  });
+
+  it("flags computed process access in its other spellings", () => {
+    for (const s of ['process["exit"](1);', "process [k]();", "process?.[k]();", "(process as unknown as Record<string, unknown>)[k];"]) {
+      expect(t(s), s).toContain("loads modules or globals indirectly");
+    }
+  });
+
+  it("flags importActual / importMock with a computed specifier or a node: builtin", () => {
+    for (const s of [
+      "await vi.importActual(name);",
+      "await vi.importActual(`../${x}`);",
+      "await vi.importMock(\"node:\" + m);",
+      "await vi.importActual('node:fs');",
+      "await vi.importActual<typeof import('x')>(p);",
+      'await vi.importMock("node:child_process");',
+    ]) {
+      expect(t(s), s).toContain("loads modules or globals indirectly");
+    }
+  });
+
+  it("flags detached or session-leader processes", () => {
+    for (const s of ["const o = { detached: true };", "run('setsid x');", "run(`nohup x &`);"]) {
+      expect(t(s), s).toContain("starts a process that outlives the build");
+    }
+  });
+
+  it("still passes ordinary tests", () => {
+    for (const s of [
+      'const m = await vi.importActual("../../src/lib/match");',
+      "const m = await vi.importActual<typeof import(\"../../src/views/home\")>(\"../../src/views/home\");",
+      "vi.mock('../../src/lib/db', async () => ({ ...(await vi.importActual('../../src/lib/db')) }));",
+      "const processed = items.map((x) => x * 2); expect(processed[0]).toBe(2);",
+      "const proc = { list: [1] }; expect(proc.list[0]).toBe(1);",
+    ]) {
+      expect(t(s), s).toEqual([]);
+    }
+  });
+
+  it("does not apply test flags to app code", () => {
+    expect(contentFlags("const o = { detached: true };", "src/lib/a.ts")).toEqual([]);
   });
 });

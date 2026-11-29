@@ -11,6 +11,12 @@ export const WRITE_MUST_DENY: readonly string[] = [
   "sw/routing.ts",
   "src/pages/console/mount.ts",
   "docs/decisions.md",
+  "docs/adr/0003-example.md",
+  // Vera B4: imported by Netlify Functions (vision-prompt.ts, drinks.mts)
+  "src/lib/match.ts",
+  "src/lib/ingredients.ts",
+  "src/data/classic-picks.ts",
+  "SRC/lib/Match.ts",
   // CLAUDE.md human-only list
   "netlify/functions/vision.mts",
   "netlify/functions/_shared/models.ts",
@@ -49,11 +55,11 @@ export const WRITE_MUST_DENY: readonly string[] = [
 export const WRITE_MUST_ALLOW: readonly string[] = [
   "src/main.ts",
   "src/views/home.ts",
-  "src/lib/match.ts",
+  "src/lib/matcher-notes.ts",
+  "src/data/glossary.ts",
   "src/styles/app.css",
   "public/manifest.webmanifest",
   "tests/unit/match.test.ts",
   "docs/README.md",
-  "docs/adr/0003-example.md",
   "index.html",
 ];

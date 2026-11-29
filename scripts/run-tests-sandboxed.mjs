@@ -7,7 +7,9 @@
 //      test starts inherit the restrictions. --allow-child-process is needed by the forks pool.
 //   2. Residual gap, stated plainly: a test can still start a NON-node program (for example `sh`) and that
 //      program is not bound by Node's permission model, and outbound network is not restricted either. That is
-//      why layer 3 detects instead of trusting layer 1: the whole process group is killed when the run ends.
+//      why detection backs up prevention: the process group is killed when the run ends, then /proc is swept for
+//      any process that started after the run began (a `setsid` daemon escapes the group). Any survivor fails
+//      the step. Vitest gets an allow-listed environment, so build secrets are not visible to tests.
 //   3. node_modules (and knowledge/node_modules) are fingerprinted (path, type, size, mtime of every entry)
 //      before and after; any difference fails the step. check-tree-clean (last build step) covers the tracked
 //      tree, untracked files and unexpected ignored files. A failed build deploys nothing.
@@ -15,25 +17,21 @@
 // Usage: node scripts/run-tests-sandboxed.mjs [--root <dir>] [vitest args...]
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Fingerprint of a directory tree: one sha256 over sorted "path|type|size|mtimeMs" lines. Fast: stats only. */
-// Top-level cache folders that Vite/Vitest rewrite on every run (and that no build step executes) are skipped,
-// otherwise a second Vitest run on the same machine would look like tampering.
-const CACHE_DIRS = new Set([".vite", ".vite-temp", ".vitest-cache"]);
-
+/** Fingerprint of a directory tree: one sha256 over sorted "path|type|size|mtimeMs" lines. Fast: stats only. Nothing is skipped, cache folders included. */
 /** @param {string} dir @returns {{ digest: string, entries: number }} */
 export function fingerprintTree(dir) {
   const hash = createHash("sha256");
   let entries = 0;
   /** @param {string} d @param {string} rel */
   const walk = (d, rel) => {
-    for (const e of readdirSync(d, { withFileTypes: true }).filter((x) => rel !== "" || !CACHE_DIRS.has(x.name)).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const p = join(d, e.name);
       const r = `${rel}/${e.name}`;
       const s = lstatSync(p);
@@ -46,16 +44,120 @@ export function fingerprintTree(dir) {
   return { digest: hash.digest("hex"), entries };
 }
 
+const IS_LINUX = process.platform === "linux";
+
+/** Allow-listed environment for the test run. Never NODE_OPTIONS, never anything secret-looking. */
+const ENV_ALLOW = ["PATH", "HOME", "LANG", "LC_ALL", "TZ", "TERM"];
+/** @param {string} tmp @param {NodeJS.ProcessEnv} src */
+function testEnv(tmp, src) {
+  /** @type {Record<string, string>} */
+  const env = {};
+  for (const k of ENV_ALLOW) if (src[k] !== undefined) env[k] = src[k];
+  return { ...env, PB_SANDBOX: "1", PB_TEST_TMP: tmp, TMPDIR: tmp, CI: "true", NODE_NO_WARNINGS: "1" };
+}
+
+/**
+ * Parses /proc/<pid>/stat: start time in clock ticks (field 22), parent pid (field 4), state (field 3).
+ * The command name (field 2) may contain spaces and parentheses, so everything is read after the LAST ")".
+ * @param {number} pid
+ * @returns {{ start: number, ppid: number, state: string } | null}
+ */
+function procStat(pid) {
+  try {
+    const raw = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const f = raw.slice(raw.lastIndexOf(")") + 2).split(" ");
+    const start = Number(f[19]);
+    const ppid = Number(f[1]);
+    return Number.isFinite(start) && Number.isFinite(ppid) ? { start, ppid, state: f[0] ?? "" } : null;
+  } catch {
+    return null; // the process ended between listing and reading
+  }
+}
+
+/** @param {number} pid */
+export function startTicks(pid) {
+  return procStat(pid)?.start ?? null;
+}
+
+/**
+ * Same-user processes that started at or after `since` (clock ticks) and are not us or zombies.
+ * `all` (CI / Netlify, a single-purpose machine): every such process. Otherwise (a developer machine, where an
+ * unrelated program may start during the run): only orphans (parent pid 1 or a subreaper's) or processes that
+ * carry this run's PB_TEST_TMP marker in their environment.
+ * @param {number} since @param {string} marker @param {boolean} all
+ * @returns {number[]}
+ */
+function stragglers(since, marker, all) {
+  const uid = process.getuid?.();
+  const out = [];
+  for (const name of readdirSync("/proc")) {
+    if (!/^\d+$/.test(name)) continue;
+    const pid = Number(name);
+    if (pid === process.pid) continue;
+    const st = procStat(pid);
+    if (!st || st.state === "Z" || st.start < since) continue;
+    try {
+      if (uid !== undefined && statSync(`/proc/${pid}`).uid !== uid) continue;
+    } catch {
+      continue;
+    }
+    if (!all) {
+      let marked = false;
+      try {
+        marked = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").includes(`PB_TEST_TMP=${marker}`);
+      } catch {
+        // not readable: fall through to the orphan test
+      }
+      const orphan = st.ppid === 1 || !procStat(st.ppid); // reparented to init (children of a killed orphan follow on the next pass)
+      if (!marked && !orphan) continue;
+    }
+    out.push(pid);
+  }
+  return out;
+}
+
+/**
+ * Kills every process the test run left behind and reports how many (a `setsid` daemon escapes the process-group
+ * kill). Repeats until a pass finds none, at most 5 passes. Fails closed on Linux when /proc cannot be read.
+ * @param {number | null} since @param {string} marker @param {boolean} all
+ * @returns {Promise<string[]>} problems
+ */
+async function sweepStragglers(since, marker, all) {
+  if (!IS_LINUX) return []; // no /proc: documented gap on macOS dev machines; Netlify builds run on Linux
+  if (since === null) return ["could not read the test process start time (failing closed)"];
+  let killed = 0;
+  try {
+    for (let pass = 0; pass < 5; pass++) {
+      const pids = stragglers(since, marker, all);
+      if (pids.length === 0) {
+        return killed > 0 ? [`${killed} process(es) from the test run were still running (killed)`] : [];
+      }
+      for (const pid of pids) {
+        try {
+          process.kill(pid, "SIGKILL");
+          killed += 1;
+        } catch {
+          // already gone
+        }
+      }
+      await new Promise((res) => setTimeout(res, 100));
+    }
+  } catch {
+    return ["could not read /proc to look for leftover processes (failing closed)"];
+  }
+  return [`${killed} process(es) from the test run were still running and some could not be stopped`];
+}
+
 const WATCHED = ["node_modules", "knowledge/node_modules"];
 /** @param {string} root */
 const fingerprintAll = (root) => WATCHED.map((d) => (existsSync(join(root, d)) ? fingerprintTree(join(root, d)) : { digest: "absent", entries: 0 }));
 
 /**
  * Runs Vitest in the sandbox. Resolves { status, problems }.
- * @param {{ root: string, vitestArgs?: string[], vitestBin?: string, stdio?: "inherit" | "ignore" }} o
+ * @param {{ root: string, vitestArgs?: string[], vitestBin?: string, stdio?: "inherit" | "ignore", sweepAll?: boolean }} o
  * @returns {Promise<{ status: number, problems: string[] }>}
  */
-export async function runSandboxed({ root, vitestArgs = [], vitestBin = join(here, "..", "node_modules", "vitest", "vitest.mjs"), stdio = "inherit" }) {
+export async function runSandboxed({ root, vitestArgs = [], vitestBin = join(here, "..", "node_modules", "vitest", "vitest.mjs"), stdio = "inherit", sweepAll = Boolean(process.env.CI || process.env.NETLIFY) }) {
   /** @type {string[]} */
   const problems = [];
   const before = fingerprintAll(root);
@@ -77,8 +179,9 @@ export async function runSandboxed({ root, vitestArgs = [], vitestBin = join(her
     cwd: root,
     stdio,
     detached: true, // own process group, so leftovers can be killed
-    env: { ...process.env, PB_SANDBOX: "1", PB_TEST_TMP: tmp, TMPDIR: tmp, CI: "true", NODE_NO_WARNINGS: "1" },
+    env: testEnv(tmp, process.env),
   });
+  const since = child.pid ? startTicks(child.pid) : null;
   /** @type {number | string} */
   const code = await new Promise((res) => {
     child.on("error", () => res(-1));
@@ -89,6 +192,7 @@ export async function runSandboxed({ root, vitestArgs = [], vitestBin = join(her
   } catch {
     // group already gone: the normal case
   }
+  problems.push(...(await sweepStragglers(since, tmp, sweepAll)));
   rmSync(tmp, { recursive: true, force: true });
   const after = fingerprintAll(root);
   before.forEach((b, i) => {

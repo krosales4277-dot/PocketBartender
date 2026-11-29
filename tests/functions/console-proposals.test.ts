@@ -26,7 +26,7 @@ let gh: FakeGitHub;
 beforeEach(() => {
   resetJwksCache();
   store = new FakeBlobStore();
-  gh = new FakeGitHub({ "src/lib/match.ts": "old\n" });
+  gh = new FakeGitHub({ "src/lib/bar-notes.ts": "old\n" });
 });
 
 const deps = (env: Record<string, string | undefined> = ENV): ProposalsDeps => ({
@@ -38,7 +38,7 @@ const deps = (env: Record<string, string | undefined> = ENV): ProposalsDeps => (
   log: () => undefined,
 });
 
-async function seed(files: unknown[] = [{ path: "src/lib/match.ts", action: "update", content: "new\n" }]): Promise<string> {
+async function seed(files: unknown[] = [{ path: "src/lib/bar-notes.ts", action: "update", content: "new\n" }]): Promise<string> {
   const cfg = githubConfigFromEnv(ENV);
   const client = createGitHubClient(cfg, gh.fetch);
   const r = await proposeChange({ summary: "Improve matching", files }, {
@@ -123,14 +123,14 @@ describe("gates", () => {
 
 describe("read", () => {
   it("lists proposals and returns the detail with base content for the diff", async () => {
-    const id = await seed([{ path: "src/lib/match.ts", action: "update", content: "new\n" }, { path: "src/lib/b.ts", action: "create", content: "b\n" }]);
+    const id = await seed([{ path: "src/lib/bar-notes.ts", action: "update", content: "new\n" }, { path: "src/lib/b.ts", action: "create", content: "b\n" }]);
     const list = ProposalsResponse.parse(await (await handle(get("/api/console/proposals", fresh()), deps())).json());
     expect(list.proposals.map((p) => p.id)).toEqual([id]);
     const res = await handle(get(`/api/console/proposals/${id}`, fresh()), deps());
     expect(res.headers.get("cache-control")).toBe("no-store");
     const detail = ProposalResponse.parse(await res.json()).proposal;
     expect(detail.files).toEqual([
-      { path: "src/lib/match.ts", action: "update", content: "new\n", baseContent: "old\n" },
+      { path: "src/lib/bar-notes.ts", action: "update", content: "new\n", baseContent: "old\n" },
       { path: "src/lib/b.ts", action: "create", content: "b\n", baseContent: null },
     ]);
     expect(detail).toMatchObject({ status: "pending", commitSha: null, flags: [] });
@@ -165,7 +165,7 @@ describe("approve and reject", () => {
 
   it("409 conflict when main moved under the file; nothing is committed", async () => {
     const id = await seed();
-    gh.push({ "src/lib/match.ts": "theirs\n" });
+    gh.push({ "src/lib/bar-notes.ts": "theirs\n" });
     const head = gh.head.sha;
     const res = await handle(post(`/api/console/proposals/${id}/approve`, fresh()), deps());
     expect([res.status, await code(res)]).toEqual([409, "conflict"]);

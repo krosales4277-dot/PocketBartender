@@ -63,6 +63,11 @@ const WRITE_DENY: readonly (readonly [RegExp, string])[] = [
   [/^src\/auth\//i, "sign-in code is human-only"],
   [/^src\/lib\/supabase\.ts$/i, "the Supabase client is human-only"],
   [/^src\/sw-register\.ts$/i, "service-worker registration is human-only"],
+  // Vera B4: Netlify Functions import these (vision-prompt.ts and drinks.mts → src/lib/match.ts →
+  // src/lib/ingredients.ts; drinks.mts → src/data/classic-picks.ts), so they run next to the secrets.
+  // tests/guards/function-imports.test.ts fails if a function ever imports another agent-editable file.
+  [/^src\/lib\/(?:match|ingredients)\.ts$/i, "code the Netlify Functions import is human-only (B4)"],
+  [/^src\/data\/classic-picks\.ts$/i, "code the Netlify Functions import is human-only (B4)"],
   [/^docs\/decisions\.md$/i, "the lead's decision log is human-only (D8 #10)"],
   [/^docs\/security\//i, "security policy docs are human-only"],
   // Docs that steer operations, auth and architecture: a misleading edit would steer the lead or other agents.
@@ -217,6 +222,17 @@ const TEST_FLAGS: readonly (readonly [RegExp, string])[] = [
     /\brequire\s*\(|\bcreateRequire\b|\bglobalThis\s*\[|\bprocess\s*\.\s*(?:binding|dlopen|getBuiltinModule)\b|\bgetBuiltinModule\s*\(/,
     "loads modules or globals indirectly",
   ],
+  // Vera M-1: process.execve replaces the test runner with another program.
+  [/\bexecve\b/, "runs other processes during the build"],
+  // Vera M-1: computed member access on process (`process["getBuiltin" + "Module"]`), incl. `(process as X)[…]`.
+  [/\bprocess\s*(?:as\b[^)\n]{0,80}\)\s*)?(?:\?\.\s*)?\[/, "loads modules or globals indirectly"],
+  // Vera M-1: importActual / importMock with a computed specifier, or of any node: builtin.
+  [
+    /\bimport(?:Actual|Mock)\s*(?:<[^>]*>\s*)?\(\s*(?!(?:"[^"\n]*"|'[^'\n]*'|`[^`$\n]*`)\s*[,)])|\bimport(?:Actual|Mock)\s*(?:<[^>]*>\s*)?\(\s*["'`]node:/,
+    "loads modules or globals indirectly",
+  ],
+  // Vera M-1: ways to outlive the test run.
+  [/\bsetsid\b|\bnohup\b|\bdetached\s*:/, "starts a process that outlives the build"],
 ];
 
 /**

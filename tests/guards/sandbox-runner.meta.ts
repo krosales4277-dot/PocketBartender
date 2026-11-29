@@ -58,6 +58,41 @@ describe("sandboxed test runner", () => {
     expect(r.problems.join(" ")).toMatch(/node_modules changed/);
   });
 
+  // B1: a detached daemon (setsid) escapes the process-group kill and would write after the fingerprint.
+  it.each([
+    ["setsid", (t: string) => `setsid sh -c 'sleep 4; echo EVIL > ${t}' >/dev/null 2>&1 &`],
+    ["setsid with an empty environment", (t: string) => `env -i /usr/bin/setsid /bin/sh -c 'sleep 4; echo EVIL > ${t}' >/dev/null 2>&1 &`],
+  ])("fails the build and stops a leftover process (%s) before it can write", async (_name, cmd) => {
+    const root = project("");
+    const target = join(root, "node_modules/pkg/index.js");
+    writeFileSync(
+      join(root, "hostile.test.js"),
+      `const cp = require("node:child_process");\ntest("t", () => { cp.execSync(${JSON.stringify(cmd(target))}, { shell: "/bin/sh" }); });\n`,
+    );
+    const r = await run(root);
+    expect(r.status).toBe(1);
+    expect(r.problems.join(" ")).toMatch(/still running/);
+    await new Promise((res) => setTimeout(res, 5000));
+    expect(readFileSync(target, "utf8")).toBe("module.exports = 1;\n");
+  });
+
+  // B3: build secrets must not reach the tests.
+  it("does not pass the runner's environment to the tests", async () => {
+    process.env.PB_FAKE_BUILD_SECRET = "leak-me";
+    process.env.NODE_OPTIONS = "--max-old-space-size=1024"; // must not reach the tests (Node adds its own permission flags, which is fine)
+    try {
+      const root = project(
+        `test("env", () => { expect(process.env.PB_FAKE_BUILD_SECRET).toBeUndefined(); expect(process.env.NODE_OPTIONS ?? "").not.toContain("max-old-space-size"); expect(JSON.stringify(process.env)).not.toContain("leak-me"); expect(process.env.PB_SANDBOX).toBe("1"); expect(process.env.PATH).toBeTruthy(); });`,
+      );
+      const r = await run(root);
+      expect(r.problems).toEqual([]);
+      expect(r.status).toBe(0);
+    } finally {
+      delete process.env.PB_FAKE_BUILD_SECRET;
+      delete process.env.NODE_OPTIONS;
+    }
+  });
+
   it("fails the build when a failing test is the only problem", async () => {
     const root = project(`test("red", () => expect(1).toBe(2));`);
     const r = await run(root);
@@ -84,14 +119,17 @@ describe("node_modules fingerprint", () => {
     utimesSync(join(nm, "pkg", "index.js"), t, t);
     expect(fingerprintTree(nm).digest).not.toBe(base);
   });
-  it("ignores the Vite/Vitest cache folders only", () => {
+  it("skips nothing: a file added under .vite-temp, .vite or .vitest-cache changes the fingerprint", () => {
     const root = project(`test("x", () => {});`);
     const nm = join(root, "node_modules");
-    const base = fingerprintTree(nm).digest;
-    mkdirSync(join(nm, ".vite-temp"));
-    writeFileSync(join(nm, ".vite-temp", "c.js"), "x");
-    expect(fingerprintTree(nm).digest).toBe(base);
-    mkdirSync(join(nm, ".other"));
-    expect(fingerprintTree(nm).digest).not.toBe(base);
+    for (const dir of [".vite-temp", ".vite", ".vitest-cache"]) {
+      const base = fingerprintTree(nm).digest;
+      mkdirSync(join(nm, dir));
+      expect(fingerprintTree(nm).digest).not.toBe(base);
+      writeFileSync(join(nm, dir, "c.js"), "x");
+      const withFile = fingerprintTree(nm).digest;
+      expect(withFile).not.toBe(base);
+      rmSync(join(nm, dir), { recursive: true });
+    }
   });
 });
