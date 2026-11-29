@@ -20,7 +20,8 @@
 | Google provider | **on** (Google Cloud client set up by the lead) | lead |
 | `0001_profiles.sql` | **applied** | main session verified (RLS on, one policy, `authenticated:SELECT`) |
 | `super_admin` granted | see the §6 log in `docs/06-auth-and-roles.md` | lead records it |
-| Advisor: `public.rls_auto_enable()` SECURITY DEFINER | **open, lead to decide** (step 8) | Supabase Security Advisor |
+| Advisor: `public.rls_auto_enable()` SECURITY DEFINER | **done**: `0002_lock_rls_auto_enable.sql` applied 2026-11-29 with the lead's approval; `ensure_rls` event trigger still enabled; Security Advisor shows no warnings (step 8) | main session (Supabase connector); check query in step 8 returns `f` |
+| MFA (TOTP) for `super_admin` | later (lead's choice, D8 #7) | step 10b |
 | Custom SMTP | not yet (built-in sender: 2 emails/hour) | step 4 |
 
 **Never, at any step:** create, reveal, copy or store a Supabase **secret key** or **service-role key**. The
@@ -41,7 +42,7 @@ Placeholders used below: `<project-ref>` (20 lowercase letters/digits, from the 
 | 5 | Email templates with `token_hash` links | Supabase (each project) | 5 min |
 | 6 | Site URL and exact redirect URLs | Supabase (each project) | 3 min |
 | 7 | Google OAuth client and provider | Google Cloud + Supabase | 15 min |
-| 8 | Run the SQL migration | Supabase SQL editor (each project) | 2 min |
+| 8 | Run the SQL migrations `0001`, `0002` | Supabase SQL editor (each project) | 3 min |
 | 9 | Netlify environment variables, then redeploy | Netlify | 5 min |
 | 10 | Sign up, then grant yourself `super_admin` | App + Supabase SQL editor | 5 min |
 | 11 | Check that it all works | App, terminal | 10 min |
@@ -256,21 +257,29 @@ select
 
 Also check the dashboard's **Advisors → Security Advisor** shows no warning for `profiles`.
 
-**Advisor note: `public.rls_auto_enable()` (lead to decide).** The production project has a pre-existing
-`SECURITY DEFINER` function `public.rls_auto_enable()` that our migration did not create. It matches Supabase's
-"auto enable Row Level Security" event-trigger example
-(https://supabase.com/docs/guides/database/postgres/event-triggers), and the Security Advisor flags it under lints
-0028/0029 ("anon / authenticated security definer function executable"). It returns `event_trigger`, so it can
-only run as an event trigger, not be called through the API (inference: PostgreSQL doesn't allow calling trigger
-functions directly). Low risk, and useful (new tables get RLS on). Options, the lead's choice:
-1. Keep it and clear the warning by removing execute rights the API roles don't need:
-   ```sql
-   -- rls-auto-enable-revoke (optional)
-   revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
-   ```
-2. Keep it as is and mark the advisor finding as accepted.
-3. Drop the event trigger and the function if nobody wants automatic RLS.
-Options 1 and 3 change the schema outside `0001`: Juno writes them as `0002_…sql` with a `prove-rls.ts` case first.
+**`public.rls_auto_enable()`: done in production with `0002`.** Projects can have a pre-existing
+`SECURITY DEFINER` function `public.rls_auto_enable()` that `0001` did not create. It backs the event trigger
+`ensure_rls`, which turns on row level security for new tables (Supabase's "auto enable Row Level Security"
+example, https://supabase.com/docs/guides/database/postgres/event-triggers). The Security Advisor flagged it under
+lints 0028/0029 ("anon / authenticated security definer function executable"). The lead chose to keep the trigger
+and remove the execute right the API roles don't need: `supabase/migrations/0002_lock_rls_auto_enable.sql`
+(`revoke execute … from public, anon, authenticated`) was applied to production on 2026-11-29 with the lead's
+approval. The `ensure_rls` event trigger stays **enabled** (PostgreSQL doesn't check EXECUTE when an event trigger
+fires; `tests/sql/prove-rls.ts` proves new tables still get RLS after the revoke), and the Security Advisor shows
+no warnings.
+
+**Any other project (the preview project in step 2, or a new one):** after `0001`, paste
+`supabase/migrations/0002_lock_rls_auto_enable.sql` → **Run**. If the project has no `public.rls_auto_enable()`
+function, the revoke fails with "function … does not exist": that's fine, skip it (nothing to lock).
+Worked when this returns `f`:
+```sql
+-- check-rls-auto-enable
+select has_function_privilege('anon', 'public.rls_auto_enable()', 'execute');
+```
+Then **Advisors → Security Advisor → Refresh** shows no warnings.
+
+Undo `0002` (brings the advisor warning back; only if the lead asks):
+`grant execute on function public.rls_auto_enable() to public;`
 
 Undo (deletes every role, including your super_admin):
 ```sql
@@ -345,6 +354,8 @@ Account deletion (D8 #12): Authentication → **Users** → the user → **Delet
 with it (`on delete cascade`).
 
 ## 10b. Optional: TOTP two-step sign-in for the owner (recommended, D8 #7)
+
+**Status: later (lead's choice, 2026-11-29).** Nothing to do now; the steps below are for when the lead asks.
 
 D8 #7 makes MFA for `super_admin` recommended, not required. Supabase supports app-authenticator (TOTP) MFA
 (https://supabase.com/docs/guides/auth/auth-mfa, https://supabase.com/docs/guides/auth/auth-mfa/totp): after a
