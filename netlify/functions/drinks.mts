@@ -147,7 +147,7 @@ const asIds = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x) 
 
 // ---------- core ----------
 type Client = ReturnType<typeof createCocktailDbClient>;
-type Ctx = { client: Client; store: CacheStore; premium: boolean; now: Date; dl: Deadline };
+type Ctx = { client: Client; store: CacheStore; premium: boolean; now: Date; dl: Deadline; /** first phase (filters, searches) ends early so lookups keep some time */ dlFirst: Deadline };
 
 /** Full recipe by id: Blobs first, then TheCocktailDB. null = not found. Rows that fail the contract count as not found. */
 async function lookupCached(c: Ctx, id: string): Promise<Recipe | null> {
@@ -258,7 +258,7 @@ async function candidates(c: Ctx, names: readonly string[]): Promise<Response> {
   if (c.premium && names.length >= 2) {
     jobs.push(async () => { for (const s of await c.client.filterByIngredients([...names])) multi.add(s.id); });
   }
-  const res = await runPool(jobs, MAX_IN_FLIGHT, c.dl);
+  const res = await runPool(jobs, MAX_IN_FLIGHT, c.dlFirst);
   errors.push(...res.errors);
 
   for (const name of toFetch) {
@@ -327,7 +327,7 @@ export function createHandler(overrides: Partial<DrinksDeps> = {}) {
         sleep: d.sleep,
         deadlineMs: Math.min(8_000, d.deadlineMs),
       });
-      const ctx: Ctx = { client, store: d.store(), premium: client.premium, now: d.now(), dl: makeDeadline(d.deadlineMs) };
+      const ctx: Ctx = { client, store: d.store(), premium: client.premium, now: d.now(), dl: makeDeadline(d.deadlineMs), dlFirst: makeDeadline(Math.floor(d.deadlineMs * 0.6)) };
       if (route === "picks") return await picks(ctx);
       if (route === "lookup") return await lookup(ctx, id);
       return await candidates(ctx, names);

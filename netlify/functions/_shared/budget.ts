@@ -89,6 +89,11 @@ export function tokensFromUsage(usage: {
 // ---------- counters ----------
 type Counter = { used: number; etag: string | undefined; exists: boolean };
 
+/** Counters are `{ used, day }`, the same shape _shared/vision-budget.ts reads and writes on the shared keys. */
+function dayFromKey(key: string): string {
+  return /(\d{4}-\d{2}-\d{2})$/.exec(key)?.[1] ?? "";
+}
+
 async function readCounter(store: BudgetStore, key: string): Promise<Counter> {
   let entry: { data: unknown; etag?: string } | null;
   try {
@@ -97,9 +102,10 @@ async function readCounter(store: BudgetStore, key: string): Promise<Counter> {
     throw new BudgetError("budget_not_configured"); // can't read → fail closed
   }
   if (!entry) return { used: 0, etag: undefined, exists: false };
-  const used = (entry.data as { used?: unknown } | null)?.used;
+  const data = entry.data as { used?: unknown; day?: unknown } | null;
+  const used = data?.used;
   // A corrupt counter counts as fully used: fail closed on spend until the day rolls over.
-  const ok = typeof used === "number" && Number.isSafeInteger(used) && used >= 0;
+  const ok = typeof used === "number" && Number.isSafeInteger(used) && used >= 0 && data?.day === dayFromKey(key);
   return { used: ok ? used : Number.MAX_SAFE_INTEGER, etag: entry.etag, exists: true };
 }
 
@@ -114,11 +120,12 @@ async function bump(store: BudgetStore, key: string, delta: number, guard?: (use
     if (refused) throw refused;
     const base = cur.used === Number.MAX_SAFE_INTEGER ? 0 : cur.used;
     const used = Math.max(0, base + delta);
+    const value = { used, day: dayFromKey(key) };
     let res: { modified: boolean };
     try {
       res = cur.exists && cur.etag
-        ? await store.setJSON(key, { used }, { onlyIfMatch: cur.etag })
-        : await store.setJSON(key, { used }, { onlyIfNew: true });
+        ? await store.setJSON(key, value, { onlyIfMatch: cur.etag })
+        : await store.setJSON(key, value, { onlyIfNew: true });
     } catch {
       throw new BudgetError("budget_not_configured");
     }

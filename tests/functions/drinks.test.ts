@@ -117,7 +117,7 @@ describe("GET /api/drinks/picks", () => {
     const b = PicksResponse.parse(await (await s.call("/api/drinks/picks")).json());
     expect(b.kind).toBe("popular");
     expect(b.drinks.map((d) => d.id)).toEqual(["11007", "11118"]);
-    expect(up.calls[0]).toBe("popular.php?");
+    expect(up.calls[0]).toBe("popular.php");
     expect([...(s.store as ReturnType<typeof memoryStore>).map.keys()]).toContain("picks:popular:2026-11-29:premium");
     expect(JSON.stringify(b)).not.toContain("premium-test-key");
   });

@@ -36,10 +36,34 @@ export const COPY = {
   linkExpired: "This link has expired. Ask for a new one.",
   resetTitle: "Set a new password",
   resetDone: "Password changed. You're signed in.",
-  samePassword: "Choose a password you haven't used here before.",
+  samePassword: "That's your current password. Choose a different one.",
+  // A PKCE link (?code=) opened in a different browser from the one that asked for it: the code verifier
+  // lives in the first browser (auth-js AuthPKCECodeVerifierMissingError). Honest: we don't know here whether
+  // the email is confirmed, so we don't claim it. Sign-in says "Confirm your email first" if it isn't.
+  confirmOtherBrowser: "This link opened in a different browser. Go back to Pocket Bartender and sign in there. If your email still needs confirming, we'll offer a new link.",
+  resetOtherBrowser: "This link opened in a different browser from the one you asked from. Open it there, or ask for a new link here.",
+  confirmTitle: "Confirm your email",
+  resendBody: "Confirm your email first. We can send the link again.",
+  resetSentTitle: "Reset link sent",
   reauthTitle: "Confirm it's you",
   reauthBody: "For your safety, sign in again to approve changes.",
   reauthFailed: "That didn't match. Try again.",
+  showPassword: "Show password",
+  // Landing-page actions (copy.md auth.landing.*) and busy labels (auth.busy.*).
+  landingAgain: "Try again",
+  landingHome: "Go to Home",
+  openApp: "Open Pocket Bartender",
+  sendNewLink: "Send a new link",
+  googleOpening: "Opening Google…",
+} as const;
+
+/** Busy labels for the primary button while a request runs (copy.md auth.busy.*). */
+export const BUSY = {
+  signIn: "Signing in…",
+  create: "Creating account…",
+  send: "Sending…",
+  save: "Saving…",
+  confirm: "Confirming…",
 } as const;
 
 export type Reason = "generic" | "photo" | "agents" | "sessionExpired";
@@ -52,7 +76,11 @@ export const REASONS: Record<Reason, string> = {
 
 /** Where a message belongs: next to the email field, the password field, or the whole form. */
 export type ErrorTarget = "email" | "password" | "form";
-export interface UiError { target: ErrorTarget; text: string; resend?: boolean }
+export interface UiError {
+  target: ErrorTarget; text: string; resend?: boolean;
+  /** The link was opened in a browser that doesn't hold its PKCE verifier (pages pick confirm/reset wording). */
+  otherBrowser?: boolean;
+}
 
 interface ErrorLike { code?: unknown; status?: unknown; name?: unknown }
 
@@ -79,9 +107,11 @@ export function messageForError(err: unknown, online: boolean, context: "sign-in
       return { target: "email", text: COPY.emailInvalid };
     case "otp_expired":
     case "flow_state_expired":
-    case "flow_state_not_found":
-    case "bad_code_verifier":
+    case "flow_state_not_found": // code unknown, already used or expired: the same honest "ask for a new one"
       return { target: "form", text: COPY.linkExpired };
+    case "pkce_code_verifier_not_found":
+    case "bad_code_verifier":
+      return { target: "form", text: COPY.confirmOtherBrowser, otherBrowser: true };
     case "over_request_rate_limit":
     case "over_email_send_rate_limit":
       return { target: "form", text: COPY.tooManyTries };
