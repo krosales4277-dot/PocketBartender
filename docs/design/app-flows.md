@@ -34,12 +34,17 @@ There is no `/agents` route and no redirect from it (D8 follow-up: URLs are `/co
 * AC-NAV-1: With each of those routes loaded, the tab bar is absent (`display: none` or not in DOM) on the first three and present on `/console`, `/`, `/snap`, `/bar`, `/favourites`, `/settings`, `/drink/:id`, `/results`.
 * AC-NAV-2: Under a sheet the tab bar is inert/hidden from assistive tech (modal dialog).
 * AC-NAV-3: The Settings Agents row is a list row, not a tab; the tab bar always has exactly five items.
+* AC-NAV-5 (tab label size, reviewed with Sable): the tab label size is `--tabbar-label-size: max(0.625rem, min(var(--text-caption2), 3.2vw))`. At 320, 360 and 390 px wide the computed label is 11 px (caption2); at 280 px it is 10 px, never smaller. At every width all five labels are fully visible (no ellipsis, no clipping, `scrollWidth <= clientWidth`), icon plus text, contrast at least 4.5:1 in dark, light and forced-colors.
+* AC-NAV-6: Clear my bar, Clear my data, Approve and publish and Reject each open a dialog with `role="alertdialog"`, `aria-labelledby` and `aria-describedby`; focus lands on Cancel; Escape cancels and returns focus to the opener.
+* AC-NAV-7: Dispatching `pb:open-sign-in` with `reason` of `agents`, `reauth` and `expired` opens one sheet with the matching reason line; `done(true)` is called once after a mocked sign-in and `done(false)` once on Cancel; focus ends on the element `returnFocus()` returns; the event is `defaultPrevented` after the shell handles it.
 
 **Consistent help (WCAG 3.2.6):** every screen has the same two things in the same place.
 1. Header, trailing edge: a **Help** icon button (name "How it works") opening `/how-it-works`.
 2. Page footer, above the tab bar's safe area: three links in this order: How it works · Resources · Install app (Install app hidden when already installed). Links wrap onto a second line on narrow screens or large text; never truncate, never scroll sideways. Settings repeats all three in the same order.
 
 **Sheets (short tasks):** Sign in (seven modes, see `auth-flows.md`), Add or edit ingredient, Filters, Install help, Confirm it's you (a mode of the Sign in sheet). `<dialog>`, **Cancel top-left**, Done/primary at the bottom, Escape cancels, focus returns to the opener, swipe-down dismisses with a tap alternative (Cancel). **Sheets swap content, never stack:** opening another sheet task from a sheet replaces its content (focus to the new title); a second `dialog[open]` never exists (AC-NAV-4).
+**Confirmations are alert-style:** a yes/no question about something that removes or publishes (Clear my bar, Clear my data, Approve and publish, Reject) is a modal `role="alertdialog"` with a title and one line of text, **Cancel** first, the action button last, focus on **Cancel** when it opens, Escape cancels, focus returns to the opener (AC-NAV-6). Task sheets (add ingredient, filters, sign in, install help) stay plain dialogs.
+**Sign-in sheet event contract (pages other than the shell ask for the sheet this way):** `window` event `pb:open-sign-in` (constant `OPEN_SIGN_IN_EVENT` in `src/shared/contracts/mount.ts`), `detail: { reason: "agents" | "reauth" | "expired", returnFocus: () => HTMLElement | null, done: (signedIn: boolean) => void }`. The shell opens the one sheet with the matching reason line (`auth.reason.agents` / `auth.reauth.body` / `auth.sessionExpired`), calls `done(true)` after sign-in or `done(false)` on Cancel, and returns focus to `returnFocus()`. The event is cancelable; the shell cancels it to say "handled" (AC-NAV-7).
 **Push navigation (drill-down):** list to Drink detail, Snap to Results, `/console` list to `/console/agents/:id` to `/console/proposals/:id`.
 **Offline banner position:** a slim banner directly under the header, above page content, not floating over it.
 **Focus on navigation:** move focus to the page `h1` (already done in Phase 1; keep).
@@ -53,7 +58,7 @@ There is no `/agents` route and no redirect from it (D8 follow-up: URLs are `/co
 | Offline | A slim banner under the header, polite live region, never blocks the screen. Cached drinks, My bar and Favourites still work. Actions that need the network show a disabled button with the reason below it (not a toast) | `global.offline` |
 | Network or server error on a list | Inline card with **Try again** (focus moves to the card heading) | `global.error` |
 | Rate limited (429) | Inline card: "Too many requests right now." plus a countdown only if `Retry-After` is sent (announced every 15 s, not every second); the button re-enables when it reaches zero. Never lose the user's input | `global.rateLimited` |
-| 401 | Open the Sign in sheet, retry the original action once after success | `auth.sessionExpired` |
+| 401 | Open the Sign in sheet (event contract below), retry the original action once after success | `auth.sessionExpired` |
 | 403 | Never opens Sign in; shows the screen's own not-allowed copy | `auth.notAllowed` |
 | Update available | Toast "Update available. Reload" (Phase 1, keep) | `global.updateAvailable` |
 
@@ -92,7 +97,7 @@ Job: "What should I drink tonight, and can I make it?"
 2. **Snap hero first:** the primary **Snap my bar** button, then **Type ingredients instead** and **Mocktails only** (filter toggle, one tap). The hero is above the lists so the main job needs no scrolling.
 3. **Today's top** section (or **Classic picks**, see below), as a vertical stack of compact cards (no horizontal-only scrolling; WCAG 1.4.10 reflow).
 4. **Your favourites** section with a two-option control **This week | This month** (a real two-button segmented radio group, default "This week"), compact cards.
-5. Footer help links (wrap, section 1).
+5. Footer help links (wrap, section 1), followed by the **TheCocktailDB attribution line** `drink.attribution` ("Recipe data and imagery: TheCocktailDB", link to https://www.thecocktaildb.com/, opens in browser). The same line sits at the foot of Results. Visible without scrolling into any disclosure, 4.5:1 contrast, wraps at 200% text.
 
 ### Today's top vs Classic picks (D8 #1)
 * Data source flag from the function: `source: "popular" | "classics"`.
@@ -106,7 +111,7 @@ DOM and reading order (compact card on Home and Favourites, full card on Results
 1. Photo (alt = drink name; fallback tile with a glass icon if no image), drink name as a link to the detail.
 2. **Favourite button (heart) immediately after the name link in DOM order**: name "Save {drink} to favourites" / "Remove {drink} from favourites"; `aria-pressed`.
 3. Alcohol label: icon + text "Alcoholic" / "Non-alcoholic" / "Alcohol optional" (never colour alone). Unknown or missing `strAlcoholic` shows "Alcoholic" (safe side). Only these three label strings exist (`card.alc.*`).
-4. **Score** (0–100, fixed scale: round(raw / 121 x 100), see D8): visible number only (for example "86"), plus visually hidden text "Score 86 out of 100, Great match". Bands: Great 80 and above, Good 40 and above, Partial below. The meter, if drawn, is `aria-hidden`. Shown only when My bar has at least one item; otherwise replaced by the link "Add your bar to see your score" (goes to My bar).
+4. **Score** (0–100, fixed scale: round(raw / 121 x 100), see D8): the number **and its band word are both visible, next to each other** ("98, Great match"; `card.score`), so the band never depends on colour or on a screen reader. Screen readers hear "Score 98 out of 100, Great match" (`card.score.sr`, via `aria-label` on the visible pair, not announced twice). Bands: Great 80 and above, Good 40 and above, Partial below. The meter, if drawn, is `aria-hidden`. Shown only when My bar has at least one item; otherwise replaced by the link "Add your bar to see your score" (goes to My bar).
 5. **You have / Missing**: "You have 3 of 4" and "Missing: Triple sec" (icon + text). When My bar is empty: "Needs: Tequila, Lime juice, Triple sec" (required first; garnishes marked "optional").
 6. **Reasons** (keys in copy.md, Lou's contract): at most 3, in the table's order, each only when its condition is true. The first reason is inline on the card; the others are behind a **Why it's here** disclosure button (`aria-expanded`, shown only when there is more than one reason). The full list is on the drink detail. Reasons never contain weather, health claims, "strongest", numbers of people, or anything not computed.
 7. Alcohol links: for an "Alcoholic" drink with a non-alcoholic match in the results, the link **Try a non-alcoholic pick** (one label for every card); for a drink whose `strAlcoholic` is "Optional alcohol", the text **Works without alcohol** (no link). Otherwise nothing. We never claim a drink can be converted; the pick is a different recipe from TheCocktailDB.
@@ -134,10 +139,11 @@ DOM and reading order (compact card on Home and Favourites, full card on Results
 * AC-HOME-3: With My bar containing the required ingredients of a card's drink, the card shows "You have N of N", no "Missing" line, and a score; with one missing, it shows "Missing: {ingredient}" with an icon and text.
 * AC-HOME-4: With My bar empty, no card shows a score; each shows "Needs: ..." and the link "Add your bar to see your score".
 * AC-HOME-5: Every reason shown matches a template in copy.md and its condition (checked against the fixture). `why.iba` appears only when the record has `strIBA` or tag `IBA` and `source` is not `classics`; `why.balance` shows only a family from sour, dry sour, liqueur sour; there is no `why.preference`.
-* AC-HOME-12: A card shows at most 3 reasons in the order allHave/missingOne/missingFew, substitution, iba, balance, classic, popular, pairing; only the first is visible by default and the rest appear after activating "Why it's here" (`aria-expanded` toggles); with one reason there is no disclosure button.
+* AC-HOME-12: A card shows at most 3 reasons in the order allHave/missingOne/missingFew, substitution, iba, balance, classic, popular (`why.pairing` is v1.1 and is never rendered in v1); only the first is visible by default and the rest appear after activating "Why it's here" (`aria-expanded` toggles); with one reason there is no disclosure button.
 * AC-HOME-13: The page order is Snap hero, Today's top or Classic picks, favourites, footer (DOM order test); cards on Home and Favourites are the compact variant.
 * AC-HOME-14: Within a card the heart button follows the name link in DOM order (tab order name, heart).
-* AC-HOME-15: The score shows only a number visually and its hidden text reads "Score N out of 100, {Great|Good|Partial} match" with the band edges at 80 and 40 (fixtures at 79/80 and 39/40).
+* AC-HOME-15: The score shows the number and the band word as visible text, "N, {Great|Good|Partial} match" (for example "98, Great match"), with the band edges at 80 and 40 (fixtures at 79/80 and 39/40). The accessible name is "Score N out of 100, {band} match", read once. The same pair appears on Results and the drink detail.
+* AC-HOME-18: Home and Results each show "Recipe data and imagery: TheCocktailDB" as a link to https://www.thecocktaildb.com/ with `target="_blank"`, `rel` containing `noopener noreferrer`, visible text, outside any disclosure, below the footer links on Home and at the foot of the list on Results; with the network off the line is still shown.
 * AC-HOME-16: "Try a non-alcoholic pick" appears (same label on every card) only on "Alcoholic" cards with a non-alcoholic match; "Works without alcohol" appears only for strAlcoholic "Optional alcohol"; an unknown strAlcoholic renders "Alcoholic".
 * AC-HOME-17: The `home.top.sub` text is exactly "Popular on TheCocktailDB."
 * AC-HOME-6: Every card shows an alcohol label text (Alcoholic, Non-alcoholic or Alcohol optional) and the label is not conveyed by colour only (forced-colors screenshot still shows the text and icon).
@@ -157,13 +163,13 @@ The camera is never the only path. Under the Snap button there is always **Type 
 ### Steps
 | Step | Screen | Person does | Sees |
 |---|---|---|---|
-| 1 | Snap | Taps **Snap my bar** | If signed out: Sign in sheet first with reason line "Sign in to read photos. Typing ingredients needs no account." (the sheet has **Type ingredients instead** as its secondary action). After sign-in the picker opens once automatically (no second tap). If signed in: system camera or photo picker opens; no custom permission screen of ours. |
+| 1 | Snap | Taps **Snap my bar** | If signed out: Sign in sheet first with reason line "Sign in to read photos. Typing ingredients needs no account." (the sheet has **Type ingredients instead** as its secondary action). After sign-in the sheet closes and the picker opens once without a second tap **only while the browser still counts the tap as recent** (`navigator.userActivation.isActive`); if it is not active (or the browser can't tell), the picker is not forced and Snap shows the visible note `snap.signedInNote` ("Signed in. Tap Snap my bar to choose a photo.") with focus on **Snap my bar**. If signed in: system camera or photo picker opens; no custom permission screen of ours. |
 | 2 | Analysing | Waits | Thumbnail, "Looking at your bar…" (status, announced once), **Cancel**. Photo is sent once and not stored (note under the thumbnail). |
 | 3 | Confirm ingredients | Fixes chips | Editable chips with **Remove {name}** buttons, **Add ingredient** (sheet), **Show drinks** primary button in the bottom third, **in the page flow** (not a sticky bar; a sticky bottom bar exists only on proposal pages, see 10.4). A "Save these to My bar" checkbox, default off (nothing is saved unless chosen). |
-| 4 | Results | Taps Show drinks | Count announced; "Can make now" first; filter button (sheet) with **Mocktails only**. |
+| 4 | Results | Taps Show drinks | Count announced; "Can make now" first; filter button (sheet) with **Mocktails only**; the TheCocktailDB attribution line at the foot of the list (AC-HOME-18). |
 | 5 | Drink detail | Taps a card | Section 6. |
 
-Food photo (what you are eating): same flow; step 3 header changes to "Looks like you're having…" with pairing results; food is never added to My bar. Pairing copy comes from Lou (no invented claims).
+Food photo (what you are eating) and food pairing are **v1.1, not in v1**. v1 reads drink ingredients only; there is no "Looks like you're having…" step, no pairing results and no `why.pairing` reason in the UI, How it works or Resources. If a photo shows food and no drink ingredients, v1 treats it as Nothing found. When v1.1 is built: step 3 header changes to "Looks like you're having…", food is never added to My bar, and pairing copy comes from Lou (no invented claims).
 
 ### States
 | State | Design | Copy keys |
@@ -183,7 +189,7 @@ Food photo (what you are eating): same flow; step 3 header changes to "Looks lik
 
 ### ACs
 * AC-SNAP-1: From a signed-in launch to Results is at most 4 taps with the camera (mocked) and at most 6 interactions typing.
-* AC-SNAP-2: Signed out, tapping Snap opens the Sign in sheet (not the picker); after a mocked sign-in the picker is requested exactly once without another tap on Snap.
+* AC-SNAP-2: Signed out, tapping Snap opens the Sign in sheet (not the picker). After a mocked sign-in, with `navigator.userActivation.isActive` mocked true, the picker is requested exactly once without another tap on Snap. With it mocked false, no picker is requested, the note `snap.signedInNote` is visible text (not only spoken) and focus is on **Snap my bar**. With the API missing, the picker is attempted at most once and the note is shown. Cancelling the sheet requests no picker.
 * AC-SNAP-3: Signed out, **Type ingredients instead** reaches Confirm ingredients and Results with no account.
 * AC-SNAP-4: No permission prompt before the tap on Snap; no geolocation request ever.
 * AC-SNAP-5: Each state in the table is reachable with mocked `/api/vision` (200 with items, 200 empty, 400, 401, 429, 500, timeout, offline).
@@ -205,7 +211,7 @@ Job: "Tell the app once what I own."
 * **Add ingredient** box at the top (text field with label, suggestions from the TheCocktailDB ingredient list, Enter adds, **Add** button as the tap alternative). Typing a brand ("Tanqueray") shows the canonical name under it: "Added as Gin" (Lou's synonym table; the mapping is always shown, never silent).
 * Items shown as chips grouped Spirits, Liqueurs, Mixers, Other (groups only when more than 8 items). Each chip: **Remove {name}**. Staples (ice, water, salt, sugar) toggle under "Always on hand".
 * Primary button **Show drinks** (bottom third) goes to Results.
-* Secondary: **Snap my bar** (adds from a photo to the list after confirm), **Clear my bar** (confirm in an action sheet).
+* Secondary: **Snap my bar** (adds from a photo to the list after confirm), **Clear my bar** (alert-style confirm).
 * Stored on the device (IndexedDB). Footnote: "Saved on this device only."
 
 ### States
@@ -241,7 +247,7 @@ Order of content (reading order = DOM order):
 5. **Ingredients** list: measure and name, exactly as TheCocktailDB gives them. Have/missing marker per line: icon + text ("You have" / "Missing"), garnish lines tagged "optional". Substitutions: "Using Bourbon for Whiskey (substitution)" shown in the line, never silent (Lou's rule).
 6. **Instructions**: ordered list from the record (language the record has; if only English exists, show it as is).
 7. **Allergen note** when the ingredient list contains dairy, egg, nuts, or similar (Lou's keyword list): "TheCocktailDB is a recipe source, not an allergen guide. Check product labels."
-8. **Alcohol note**, one per label, strings taken from `src/lib/match.ts` (single source): Non-alcoholic shows `MOCKTAIL_NOTE`; Alcohol optional shows `OPTIONAL_ALCOHOL_NOTE`; Alcoholic (and unknown) shows `ALCOHOL_NOTE`. Alcoholic drinks also show "Please drink responsibly." and the link **See a non-alcoholic alternative** when a non-alcoholic recipe exists. We never say a drink can be converted.
+8. **Alcohol note**, one per label, strings taken from `src/lib/match.ts` (single source): Non-alcoholic shows `MOCKTAIL_NOTE`; Alcohol optional shows `OPTIONAL_ALCOHOL_NOTE`; Alcoholic (and unknown) shows `ALCOHOL_NOTE`, which is "Please drink responsibly." (code wins; shown once, not repeated as a second line). Alcoholic drinks also show the link **See a non-alcoholic alternative** (label key `drink.nonAlcAlt`; card link key `card.nonAlcPick`) when a non-alcoholic recipe exists. We never say a drink can be converted.
 9. **Learn the technique** (D5): outbound links list from `src/content/articles.ts`; each reads "{Title} (opens publisher's site)" with `target="_blank" rel="noopener noreferrer"`, an external-link icon with `alt=""`, and the host name in small text. The app never fetches or caches them; the offline state of these links says so.
 10. **Attribution**: "Recipe data and imagery: TheCocktailDB" with the link to https://www.thecocktaildb.com/ (opens in browser). Always visible without expanding.
 
@@ -264,7 +270,7 @@ Order of content (reading order = DOM order):
 * AC-DRINK-5: Missing measure shows only the ingredient name; no placeholder number or "to taste" is generated.
 * AC-DRINK-6: Substitution lines are visibly marked "substitution" in text.
 * AC-DRINK-7: Offline-not-cached shows `drink.offlineMiss`; offline-cached shows the recipe.
-* AC-DRINK-9: The alcohol note equals `MOCKTAIL_NOTE`, `OPTIONAL_ALCOHOL_NOTE` or `ALCOHOL_NOTE` for the three `strAlcoholic` fixtures (imported constants, not retyped strings); "Please drink responsibly." and "See a non-alcoholic alternative" appear only on alcoholic drinks (the link only when an alternative exists).
+* AC-DRINK-9: The alcohol note equals `MOCKTAIL_NOTE`, `OPTIONAL_ALCOHOL_NOTE` or `ALCOHOL_NOTE` for the three `strAlcoholic` fixtures (imported constants, not retyped strings); "Please drink responsibly." (which is `ALCOHOL_NOTE`) appears exactly once, and "See a non-alcoholic alternative" appears, only on alcoholic and unknown drinks (the link only when an alternative exists).
 * AC-DRINK-10: The detail page lists every applicable reason (no disclosure) in the contract order.
 * AC-DRINK-8: No "strongest", "get wasted", shot-count or health-claim wording appears (string denylist on rendered text for all fixtures).
 
@@ -273,26 +279,28 @@ Order of content (reading order = DOM order):
 ## 7. Favourites
 
 * List of all saved drinks, newest first, filter control **All | Alcoholic | Non-alcoholic** (simple three-option radio group).
+* **Filter semantics** (from `strAlcoholic`): **All** = everything. **Alcoholic** = "Alcoholic" **plus "Optional alcohol" plus unknown or missing** (anything that might contain alcohol, safe side). **Non-alcoholic** = only strict "Non alcoholic". A drink labelled "Alcohol optional" therefore appears under All and Alcoholic, never under Non-alcoholic. (The Mocktails-only toggle elsewhere is the same strict rule.)
 * Each row is a Drink card (compact) with a **Remove from favourites** button (no swipe-only).
 * Footer: **Export** and **Import** (file, JSON) for backup; privacy line `fav.local`.
 * States: empty (teaching), filtered-empty, loading, storage error, offline (works fully; images may be missing: tile fallback).
 
 ACs
 * AC-FAV-1: Heart on any card adds to Favourites, with `savedAt`; the Favourites tab lists it after reload and offline.
-* AC-FAV-2: Remove works by the visible button; the list announces "Removed {name}" and offers **Undo** for 6 seconds (Undo is a button, focusable).
+* AC-FAV-2: Remove works by the visible button; the list announces "Removed {name}" and offers **Undo** for 15 seconds (Undo is a button, focusable; the toast does not vanish while it has focus or hover); Undo restores the drink with its original `savedAt`.
 * AC-FAV-3: Empty state `fav.empty` shows a button to Home.
 * AC-FAV-4: Export downloads a JSON file with only drink ids and timestamps; Import of a bad file shows `fav.importBad` and changes nothing.
 * AC-FAV-5: The filter keeps its choice while the screen is open and every option is 44 px.
+* AC-FAV-6: With fixtures for "Alcoholic", "Optional alcohol", "Non alcoholic" and a record with no `strAlcoholic`: Alcoholic lists three (all but Non alcoholic), Non-alcoholic lists only the strict one, All lists four. The empty-filter text `fav.emptyFiltered` shows when a filter has none.
 
 ---
 
 ## 8. Settings, How it works, Resources, Install
 
 ### Settings (list, grouped)
-1. **Account:** signed out shows **Sign in or create account**; signed in shows the email (visible text), **Sign out** (signs out this device only), the sentence "To delete your account, email us." with a mailto link on "Email us" (D8 #12). The support address is a placeholder until the lead supplies it; if none is configured the row shows the sentence with no link plus "Contact details coming soon." (`settings.delete.soon`). Sign out copy says "this device".
+1. **Account:** signed out shows **Sign in or create account**; signed in shows the email (visible text), **Sign out** (signs out this device only), the sentence "To delete your account, email us." with a mailto link on "Email us" (D8 #12). The support address is a placeholder until the lead supplies it; if none is configured the row shows the sentence with no link plus "Contact details coming soon." (`settings.delete.soon`). Sign out copy says "this device"; while it runs the row reads "Signing out…" and is disabled.
 2. **Install app:** shown unless already installed (`display-mode: standalone` or `navigator.standalone`). Opens the Install help sheet (below).
 3. **Drinks:** "Mocktails only by default" toggle; "Always on hand" staples.
-4. **Your data:** Export, Import, **Clear my data** (action sheet confirm).
+4. **Your data:** Export, Import, **Clear my data** (alert-style confirm).
 5. **About:** How it works, Resources, Privacy notice, Show age notice again, App version.
 6. **Agents** row (opens `/console`): the only way in from the UI. Present only after the server confirms `super_admin`; otherwise the row does not exist (no teaser). It is a Settings row, not a tab.
 
@@ -361,6 +369,9 @@ Rules: no tokens in the visible URL after load (the app clears hash and query vi
 * AC-AUTH-12: The same-password reset error reads exactly "That's your current password. Choose a different one."
 * AC-AUTH-13: "Check your email" has no "Open Mail" button and no copy in the app says "this phone" (denylist on rendered text; "this device" is used).
 * AC-AUTH-14: The sheet has seven modes and never two open dialogs at once (see AC-SHEET-1 in `auth-flows.md`).
+* AC-AUTH-15: `/auth/confirm` opened in a different browser from the sign-up (mocked missing code verifier) shows exactly `auth.confirm.otherBrowser` with **Sign in** and **Go to Home**, and does not claim the email is confirmed. `/auth/reset` in that case shows exactly `auth.reset.otherBrowser` with **Send a new link** and **Go to Home**.
+* AC-AUTH-16: The "Confirm your email" sheet title is "Confirm your email", its body is exactly `auth.resend.body` and the button is **Resend link**; the inline sign-in error for an unconfirmed email stays `auth.emailNotConfirmed`.
+* AC-AUTH-17: While Continue with Google is starting, its button is disabled and reads "Opening Google…" (`auth.busy.google`); returning to the page from the back/forward cache restores the button (no stuck label). While Sign out runs, the row is disabled and reads "Signing out…" (`auth.busy.signOut`).
 
 ---
 
@@ -448,23 +459,27 @@ Screen:
 2. **Files list**: path, action word (Create, Update, Delete) with icon + text, lines added and removed counts.
 3. **Diff per file**: unified diff in a monospaced block, each line prefixed `+` (added) or `-` (removed) or a space, with a visible gutter; colour only as reinforcement. Long diffs collapse after 200 lines with **Show all** button. Horizontal scroll inside the code block only (page itself does not scroll sideways).
 4. **Checks** list: result of server content checks and path allow-list in words ("All paths are allowed", "No secrets found"), failed checks shown as blockers with the reason; **Approve** is disabled while a blocker exists with the reason next to it.
-5. Actions in a **sticky bottom bar** (the only sticky action bar in the app): **Approve** (primary) and **Reject** (secondary, asks for an optional reason in a sheet). The page has bottom padding and `scroll-padding-bottom` so focus is never hidden under the bar (2.4.11).
-6. Base note: "Based on main at {short sha}." (visible text).
+5. Actions in a **sticky bottom bar** (the only sticky action bar in the app): **Approve** (primary) and **Reject** (secondary; opens an alert-style confirm "Reject this proposal?" with **Cancel** and **Reject**; no reason field in v1). The page has bottom padding and `scroll-padding-bottom` so focus is never hidden under the bar (2.4.11).
+6. No base-commit line in v1 (dropped; the server still checks for conflicts, see Conflict in 10.5).
 
-States: loading, not found (`proposal.notFound`), already decided (buttons replaced by the outcome), checks failed, offline (read-only, Approve disabled with reason), 403/401 as gate.
+States: loading, not found (`proposal.notFound`), already decided (buttons replaced by the outcome), checks failed, offline (read-only, Approve disabled with reason), **Approve not switched on** (below), 403/401 as gate.
+
+**Approve not switched on (server switch `CONSOLE_APPROVE_ENABLED`, off until the sandboxed build lands):** when the server says approving is disabled, the proposal is fully readable and **Reject** works, but **Approve** is disabled (not hidden) with the adjacent reason `proposal.approveOff`: "Approve isn't switched on yet. You can review the change and reject it." (`aria-describedby`, visible text, a status line not an error). No sign-in or re-auth prompt is shown for it, no request to approve is ever sent, and the confirm sheet cannot be opened. When the switch is on, nothing about it is shown.
 
 ACs
 * AC-PROP-1: Diff renders for create, update and delete fixtures; every added line starts with `+` and removed with `-` in the text content (copy-paste test), not by colour only.
 * AC-PROP-2: A proposal with a failed content check shows the blocker text and a disabled Approve with an adjacent reason (`aria-describedby`).
 * AC-PROP-3: Diff block is keyboard-scrollable (`tabindex=0`, label "Changes in {path}") and the page has no horizontal scroll at 390 px.
-* AC-PROP-4: Reject opens a sheet with Cancel and Reject; after rejecting, status shows Rejected and Approve is gone.
+* AC-PROP-4: Reject opens an alert-style confirm with Cancel and Reject and no text field; after rejecting, status shows Rejected and Approve is gone.
+* AC-PROP-7: With the server reporting approve disabled (mocked), the proposal shows `proposal.approveOff` exactly, Approve is disabled and described by it, Reject is enabled, no approve request is sent on any key or click, and no re-auth sheet opens. With it enabled, the text is absent.
+* AC-PROP-8: No "Based on main at" line and no Reason field exist on the proposal page or the Reject confirm (string denylist).
 * AC-PROP-5: Status chip text matches the server status in all six states.
 * AC-PROP-6: The Approve and Reject bar is sticky on `/console/proposals/:id`, and a focused diff block or checks item is never covered by it.
 
 ### 10.5 Approve and "Confirm it's you"
 Flow:
-1. Person taps **Approve**. Confirmation sheet: "Approve and publish?" explains: "This commits the changes to the live site (main). The site rebuilds in a minute or two." Buttons **Cancel** and **Approve and publish**. Lists the file count and the base sha.
-2. If the server answers `reauth_required` (last sign-in older than 5 minutes): sheet **Confirm it's you** (email read-only, Continue with Google or password). Success: Approve runs again automatically, once. Cancel returns to the proposal, unchanged.
+1. Person taps **Approve**. Alert-style confirmation: "Approve and publish?" explains: "This commits the changes to the live site (main). The site rebuilds in a minute or two." Buttons **Cancel** and **Approve and publish**. States the file count (no commit sha). Only reachable when Approve is switched on (10.4).
+2. If the server answers `reauth_required` (last sign-in older than 5 minutes): sheet **Confirm it's you** (email read-only, Continue with Google or password), opened through `pb:open-sign-in` with reason `reauth`. Password: success runs Approve again automatically, once. **Google:** re-auth is a full-page round trip to Google and back to the proposal, so the automatic retry cannot survive it; after returning, the person lands on the same proposal with `approve.reauthDone` ("You're signed in again. Tap Approve to continue.") and **may need to tap Approve a second time**. This is accepted for v1. Cancel returns to the proposal, unchanged.
 3. While running: button shows "Publishing…", is disabled, status polite message.
 4. Outcome screens (inline on the proposal page, with the result announced and focus on the outcome heading):
 
@@ -481,14 +496,15 @@ Flow:
 | 429 | `global.rateLimited` in the sheet; no publish happened | |
 
 ACs
-* AC-APR-1: Approve with a mocked `reauth_required` opens "Confirm it's you"; after mocked success, exactly one more approve request is sent and the committed outcome is shown.
+* AC-APR-1: Approve with a mocked `reauth_required` opens "Confirm it's you"; after mocked password success, exactly one more approve request is sent and the committed outcome is shown.
 * AC-APR-2: With a fresh sign-in (under 5 minutes), no re-auth sheet appears.
 * AC-APR-3: Committed shows a link whose href contains the commit sha and opens in a new tab with `noopener noreferrer`.
 * AC-APR-4: Conflict, blocked, failed, already-approved, cancelled each render their copy and never show a raw error body.
 * AC-APR-5: Double-activating **Approve and publish** sends one request (button disabled after first activation).
 * AC-APR-6: Focus moves to the outcome heading and the outcome is announced (`role="status"` or alert for failures).
 * AC-APR-7: Cancel at any sheet returns focus to the Approve button and sends nothing.
-* AC-APR-8: The Approve sheet states the target (main) in text before the final button.
+* AC-APR-8: The Approve confirm states the target (main) and the file count in text before the final button, and contains no commit sha.
+* AC-APR-9: Re-auth with Google (mocked redirect round trip) returns to the same proposal, shows `approve.reauthDone`, sends no approve request by itself, and a single further tap on Approve and publish sends exactly one. Re-auth with a password sends one automatic retry (AC-APR-1).
 
 ---
 

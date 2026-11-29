@@ -19,7 +19,7 @@ export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 const json = (route: Route, body: unknown, status = 200, headers: Record<string, string> = {}) =>
   route.fulfill({ status, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 
-export interface DrinksMock { kind?: "popular" | "classic"; picksStatus?: number; retryAfter?: string; hits: string[] }
+export interface DrinksMock { kind?: "popular" | "classic"; picksStatus?: number; retryAfter?: string; hits: string[]; /** Recipes the mock serves (default: all four fixtures). */ pool?: Recipe[] }
 
 /** Works on pages and contexts (use the context for service-worker traffic). */
 export async function mockDrinks(target: Page | BrowserContext, opts: Partial<DrinksMock> = {}): Promise<DrinksMock> {
@@ -29,10 +29,10 @@ export async function mockDrinks(target: Page | BrowserContext, opts: Partial<Dr
     state.hits.push(url.pathname + url.search);
     if (url.pathname.endsWith("/picks")) {
       if (state.picksStatus && state.picksStatus !== 200) return json(route, { error: { code: state.picksStatus === 429 ? "rate_limited" : "internal", message: "x" } }, state.picksStatus, state.retryAfter ? { "retry-after": state.retryAfter } : {});
-      return json(route, { version: 1, kind: state.kind ?? "classic", day: "2026-11-29", drinks: ALL });
+      return json(route, { version: 1, kind: state.kind ?? "classic", day: "2026-11-29", drinks: state.pool ?? ALL });
     }
     if (url.pathname.endsWith("/lookup")) {
-      const d = ALL.find((r) => r.id === url.searchParams.get("id"));
+      const d = (state.pool ?? ALL).find((r) => r.id === url.searchParams.get("id"));
       return d ? json(route, { version: 1, drink: d }) : json(route, { error: { code: "not_found", message: "Not found" } }, 404);
     }
     if (url.pathname.endsWith("/candidates")) return json(route, { version: 1, drinks: ALL });

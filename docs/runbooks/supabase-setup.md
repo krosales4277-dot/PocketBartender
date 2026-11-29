@@ -281,7 +281,7 @@ Then **Advisors → Security Advisor → Refresh** shows no warnings.
 Undo `0002` (brings the advisor warning back; only if the lead asks):
 `grant execute on function public.rls_auto_enable() to public;`
 
-Undo (deletes every role, including your super_admin):
+Undo `0001` (deletes every role, including your super_admin):
 ```sql
 drop trigger if exists on_auth_user_created on auth.users;
 drop table if exists public.profiles;

@@ -74,3 +74,17 @@ export async function preparePhoto(file: Blob): Promise<PreparedPhoto> {
     img.close();
   }
 }
+
+/** Items the photo reader is at least this sure about start selected; the rest are offered but start unselected. The server already drops anything under 0.3. */
+export const PRESELECT_CONFIDENCE = 0.5;
+
+export function splitByConfidence(items: readonly { name: string; confidence: number }[]): { selected: string[]; maybe: string[] } {
+  const selected: string[] = [];
+  const maybe: string[] = [];
+  for (const i of items) {
+    const name = i.name.trim().toLowerCase();
+    if (!name || selected.includes(name) || maybe.includes(name)) continue;
+    (i.confidence >= PRESELECT_CONFIDENCE ? selected : maybe).push(name);
+  }
+  return { selected, maybe };
+}

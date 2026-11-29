@@ -601,3 +601,51 @@ describe("Round B: links and copy", () => {
     expect(Object.values(BUSY)).toEqual(["Signing in…", "Creating account…", "Sending…", "Saving…", "Confirming…"]);
   });
 });
+
+describe("Wave 3 fixes: sheet behaviour and copy (Wren, Sable, Kit)", () => {
+  const src = (p: string) => readFileSync(new URL(`../../src/auth/${p}`, import.meta.url), "utf8");
+
+  it("uses Wren's exact other-browser and resend wording; the inline not-confirmed error is unchanged", () => {
+    expect(COPY.confirmOtherBrowser).toBe("This link opened in a different browser from the one you signed up in. Go back to Pocket Bartender and sign in. If we still need to confirm your email, we can send a new link.");
+    expect(COPY.resetOtherBrowser).toBe("This link opened in a different browser from the one you asked from. Open it in that browser, or send a new link from this browser.");
+    expect(COPY.resendBody).toBe("Your email isn't confirmed yet. We can send the link again.");
+    expect(messageForError({ code: "email_not_confirmed", status: 400 }, true)).toEqual({ target: "form", text: COPY.emailNotConfirmed, resend: true });
+    expect(COPY.emailNotConfirmed).toBe("Confirm your email first. We can send the link again.");
+  });
+
+  it("has no raw \"Sign in\" label in the sheet or landing pages (one COPY.signIn string)", () => {
+    expect(COPY.signIn).toBe("Sign in");
+    for (const file of ["sheet.ts", "pages.ts"]) expect(src(file), file).not.toMatch(/["']Sign in["']/);
+  });
+
+  it("the confirm page's other-browser end state also says the tab can be closed", () => {
+    const pages = src("pages.ts");
+    const i = pages.indexOf("end(COPY.confirmOtherBrowser");
+    expect(i).toBeGreaterThan(-1);
+    expect(pages.slice(i, i + 400)).toContain("COPY.confirmOutside");
+  });
+
+  it("unlocks Continue with Google when the page comes back from the back/forward cache, and cleans up on destroy", () => {
+    const sheet = src("sheet.ts");
+    expect(sheet).toMatch(/window\.addEventListener\("pageshow", onPageShow\)/);
+    expect(sheet).toMatch(/window\.removeEventListener\("pageshow", onPageShow\)/);
+    expect(sheet).toMatch(/if \(!e\.persisted \|\| !googleUnlock\) return;/);
+    expect(sheet).toMatch(/googleUnlock = unlock;/);
+  });
+
+  it("reauth mode: 'Confirm it's you', reauth wording for wrong passwords, email read-only when known", () => {
+    const sheet = src("sheet.ts");
+    expect(COPY.reauthTitle).toBe("Confirm it's you");
+    expect(sheet).toMatch(/reauth: COPY\.reauthTitle/);
+    expect(sheet).toMatch(/readOnly: reauth && !!email/);
+    expect(sheet).toMatch(/emailF\.input\.readOnly = true/);
+    expect(sheet).not.toMatch(/messageForError\(e, online\(\), "sign-in"\)/); // network errors keep the reauth context too
+  });
+
+  it("invalid fields don't shift the layout: 1 px border plus an inset ring; no no-op forced-color-adjust on the G", () => {
+    const css = src("auth.css");
+    expect(css).toMatch(/\.auth-input\[aria-invalid="true"\] \{ border-color: var\(--color-danger\); box-shadow: inset 0 0 0 1px var\(--color-danger\); \}/);
+    expect(css).not.toMatch(/border: 2px/);
+    expect(css).not.toMatch(/forced-color-adjust/);
+  });
+});

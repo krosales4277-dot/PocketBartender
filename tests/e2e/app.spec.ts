@@ -2,7 +2,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { FAKE_KEY, FAKE_SUPABASE_URL, startSite, type Site } from "./support/site";
-import { ALL, MARGARITA, PNG, VISION_OK, mockDrinks, mockImages, seenWelcome, signIn } from "./support/mocks";
+import { ALL, DAIQUIRI, MARGARITA, MOCKTAIL, PNG, VISION_OK, mockDrinks, mockImages, seenWelcome, signIn } from "./support/mocks";
 import { ALCOHOL_NOTE, MOCKTAIL_NOTE, OPTIONAL_ALCOHOL_NOTE } from "../../src/lib/match";
 
 test.use({ actionTimeout: 10_000 });
@@ -364,7 +364,7 @@ test.describe("favourites, how it works, resources, settings", () => {
     await page.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Clear my data" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Clear my data" }).click();
-    await expect(page.getByText("Your data was cleared from this device.")).toBeAttached();
+    await expect(page.locator(".toast").getByText("Your data was cleared from this device.")).toBeVisible();
   });
   test("AC-SET-2 the Agents row appears only when the server says 200", async ({ page }) => {
     await setup(page);
@@ -467,3 +467,126 @@ for (const path of SCREENS) {
     });
   }
 }
+
+test.describe("wave 3 fixes", () => {
+  test("photo results: items under 0.5 confidence start unselected and can be added", async ({ page }) => {
+    await setup(page);
+    await signIn(page);
+    const vision = { ...VISION_OK, items: [{ name: "gin", seen: null, confidence: 0.9 }, { name: "lime juice", seen: null, confidence: 0.5 }, { name: "vodka", seen: null, confidence: 0.4 }] };
+    await page.route("**/api/vision", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(vision) }));
+    await page.goto(`${site.url}/snap`);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Snap my bar" }).first().click()]);
+    await chooser.setFiles({ name: "bar.png", mimeType: "image/png", buffer: PNG });
+    await expect(page.getByRole("heading", { name: "Is this your bar?" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove Gin" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove Lime juice" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove Vodka" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Add Vodka" }).click();
+    await expect(page.getByRole("button", { name: "Remove Vodka" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add Vodka" })).toHaveCount(0);
+  });
+
+  test("empty bar: cards and the drink page show no coverage reasons (K3)", async ({ page }) => {
+    await setup(page);
+    await page.goto(`${site.url}/`);
+    await expect(page.getByRole("link", { name: MARGARITA.name }).first()).toBeVisible();
+    const text = (await page.locator("main").innerText());
+    expect(text).not.toMatch(/You have everything it needs|one ingredient away|You have \d+ of \d+ ingredients/);
+    await page.goto(`${site.url}/drink/${MARGARITA.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: MARGARITA.name })).toBeVisible();
+    expect(await page.locator("main").innerText()).not.toMatch(/You have everything it needs|one ingredient away|You have \d+ of \d+ ingredients/);
+  });
+
+  test("TheCocktailDB credit on Home and Results; the drink page links to the drink's own page (K4)", async ({ page }) => {
+    await setup(page);
+    await page.goto(`${site.url}/`);
+    await expect(page.getByText("Recipe data and imagery:").first()).toBeVisible();
+    await page.goto(`${site.url}/drink/${MARGARITA.id}`);
+    await expect(page.getByRole("link", { name: /^TheCocktailDB/ })).toHaveAttribute("href", `https://www.thecocktaildb.com/drink/${MARGARITA.id}`);
+    await addToBar(page, "tequila");
+    await page.getByRole("button", { name: "Show drinks" }).click();
+    await expect(page.getByText("Recipe data and imagery:")).toBeVisible();
+  });
+
+  test("the band is written next to the score: '98, Great match' style on the drink page and a chip on cards (K5)", async ({ page }) => {
+    await setup(page);
+    await addToBar(page, "tequila", "triple sec", "lime juice");
+    await page.goto(`${site.url}/drink/${MARGARITA.id}`);
+    await expect(page.locator(".match-row .band-chip")).toHaveText(/^\d+, (Great|Good|Partial) match$/);
+    await page.goto(`${site.url}/`);
+    await expect(page.locator(".drink-card .band-chip").first()).toHaveText(/^(Great|Good|Partial)$/);
+  });
+
+  test("a drink with no known mocktail links to Home with Mocktails only on (K1)", async ({ page }) => {
+    await setup(page, { pool: [MARGARITA, DAIQUIRI] });
+    await page.goto(`${site.url}/drink/${MARGARITA.id}`);
+    await page.getByRole("link", { name: "Browse mocktails on Home" }).click();
+    await expect(page).toHaveURL(/\/\?mocktails=1$/);
+    await expect(page.getByRole("button", { name: "Mocktails only" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("Mocktails only with no mocktail in the picks shows an empty state and Show all drinks undoes it (M6)", async ({ page }) => {
+    await setup(page, { pool: [MARGARITA, DAIQUIRI] });
+    await page.goto(`${site.url}/`);
+    await page.getByRole("button", { name: "Mocktails only" }).click();
+    await expect(page.getByRole("heading", { name: "No mocktails in today's picks." })).toBeVisible();
+    await expect(page.locator("#announcer")).toHaveText("Mocktails only is on.");
+    await page.getByRole("button", { name: "Show all drinks" }).click();
+    await expect(page.getByRole("link", { name: MARGARITA.name }).first()).toBeVisible();
+  });
+
+  test("results: the Filters sheet re-runs on close only when Mocktails only changed, and the count is read once (M3, M4)", async ({ page }) => {
+    const mock = await setup(page);
+    await addToBar(page, "tequila");
+    await page.getByRole("button", { name: "Show drinks" }).click();
+    await expect(page.getByRole("heading", { name: "Closest matches" }).or(page.getByRole("heading", { name: "Can make now" })).first()).toBeVisible();
+    await expect(page.locator("main [role=status]").filter({ hasText: /\d+ drinks?, \d+ you can make now/ })).toHaveCount(0);
+    const before = mock.hits.filter((h) => h.includes("/candidates")).length;
+    await page.getByRole("button", { name: "Filters" }).click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    expect(mock.hits.filter((h) => h.includes("/candidates")).length).toBe(before);
+    await page.getByRole("button", { name: "Filters" }).click();
+    await page.getByRole("switch", { name: "Mocktails only" }).check();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(() => mock.hits.filter((h) => h.includes("/candidates")).length).toBe(before + 1);
+    await expect(page.getByRole("link", { name: MARGARITA.name })).toHaveCount(0);
+  });
+
+  test("favourites: Alcoholic includes Alcohol optional; unresolved ids show a row (H3, L5)", async ({ page }) => {
+    await setup(page);
+    await page.goto(`${site.url}/drink/${MARGARITA.id}`);
+    await page.getByRole("button", { name: /^Save .* to favourites/ }).first().click();
+    await page.goto(`${site.url}/drink/${MOCKTAIL.id}`);
+    await page.getByRole("button", { name: /^Save .* to favourites/ }).first().click();
+    await page.goto(`${site.url}/favourites`);
+    await page.getByText("Alcoholic", { exact: true }).click();
+    await expect(page.getByRole("link", { name: MARGARITA.name })).toBeVisible();
+    await expect(page.getByRole("link", { name: MOCKTAIL.name })).toHaveCount(0);
+    await page.getByText("Non-alcoholic", { exact: true }).click();
+    await expect(page.getByRole("link", { name: MOCKTAIL.name })).toBeVisible();
+  });
+
+  test("offline and online are announced (M2)", async ({ page, context }) => {
+    await setup(page);
+    await page.goto(`${site.url}/bar`);
+    await context.setOffline(true);
+    await expect(page.locator("#announcer")).toContainText("You're offline.");
+    await context.setOffline(false);
+    await expect(page.locator("#announcer")).toHaveText("You're back online.");
+  });
+
+  test("the age notice shows on a shared deep link (L1)", async ({ page }) => {
+    await mockImages(page);
+    await mockDrinks(page);
+    await page.goto(`${site.url}/drink/${MARGARITA.id}`);
+    await expect(page.getByRole("dialog", { name: "Welcome to Pocket Bartender" })).toBeVisible();
+  });
+
+  test("no screen promises food pairing", async ({ page }) => {
+    await setup(page);
+    for (const path of ["/", "/snap", "/how-it-works"]) {
+      await page.goto(`${site.url}${path}`);
+      expect((await page.locator("body").innerText()).toLowerCase()).not.toMatch(/pairs? with|what you're eating|your meal|food pairing|your fridge/);
+    }
+  });
+});

@@ -224,16 +224,28 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
 
   test("Sign out keeps focus on the button while it works (aria-disabled, not disabled)", async ({ page }) => {
     await signIn(page);
-    await page.route(`${FAKE_SUPABASE_URL}/auth/v1/logout*`, async (route) => { await new Promise((ok) => setTimeout(ok, 400)); await route.fulfill({ status: 204, headers: CORS }); });
     await page.goto(`${site.url}/settings`);
     const account = page.getByRole("region", { name: "Account", exact: true });
     const out = account.getByRole("button", { name: "Sign out" });
     await out.focus();
-    await out.click();
-    const busy = account.getByRole("button", { name: "Signing out…" });
-    await expect(busy).toHaveAttribute("aria-disabled", "true");
-    await expect(busy).toBeFocused();
+    // Read the state in the same task as the click: the button is aria-disabled with the new label and still has focus.
+    const during = await out.evaluate((el) => { (el as HTMLElement).click(); return { aria: el.getAttribute("aria-disabled"), text: el.textContent, disabled: (el as HTMLButtonElement).disabled, focused: document.activeElement === el }; });
+    expect(during).toEqual({ aria: "true", text: "Signing out…", disabled: false, focused: true });
     await expect(account.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  });
+
+  test("Snap after sign-in with no userActivation API: visible note, Snap focused (H2)", async ({ page }) => {
+    await mockSupabase(page);
+    await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, "userActivation", { get: () => undefined }); });
+    await page.goto(`${site.url}/snap`);
+    await page.getByRole("button", { name: "Snap my bar" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Sign in" });
+    await dialog.getByLabel("Email").fill(EMAIL);
+    await dialog.getByLabel("Password").fill(PASSWORD);
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).last().click();
+    await expect(page.locator("dialog")).toHaveCount(0);
+    await expect(page.getByText("Signed in. Tap Snap my bar to choose a photo.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Snap my bar" }).first()).toBeFocused();
   });
 
   test("a failed sign-in shows friendly copy, never the raw message", async ({ page }) => {

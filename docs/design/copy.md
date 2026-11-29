@@ -57,8 +57,8 @@ Home · Snap · My bar · Favourites · Settings. Help icon name: "How it works"
 ## drink card
 | Key | Copy |
 |---|---|
-| `card.score` | {n} (visible number only) |
-| `card.score.sr` | Score {n} out of 100, {band} match (visually hidden, read by screen readers) |
+| `card.score` | {n}, {band} match (number and band word both visible, for example "98, Great match") |
+| `card.score.sr` | Score {n} out of 100, {band} match (accessible name of the visible pair, read once) |
 | `card.band.great` / `card.band.good` / `card.band.partial` | Great / Good / Partial (fixed scale: Great 80 and above, Good 40 and above, Partial below) |
 | `card.scoreNoBar` | Add your bar to see your score (link) |
 | `card.have` | You have {a} of {b} |
@@ -90,7 +90,7 @@ Each reason is a plain statement computed from the score inputs. A reason is sho
 | `why.balance` | `{template}` | Classic proportions: {template}. | balance matched and measures parsed; {template} is one of: sour, dry sour, liqueur sour |
 | `why.classic` | none | Picked from the IBA classics list. | `source = classics` |
 | `why.popular` | none | On TheCocktailDB's popular list. | `source = popular` |
-| `why.pairing` | `{reason}` | Pairs with what you're eating: {reason}. | food flow only; reason from Lou |
+| `why.pairing` | `{reason}` | Pairs with what you're eating: {reason}. | **v1.1, not shown in v1** (food pairing is not built in v1); reason from Lou when it is |
 There is no `why.preference` (dropped). Never shown: weather, health claims, "strongest", counts of people, anything not computed.
 
 ## snap
@@ -105,7 +105,8 @@ There is no `why.preference` (dropped). Never shown: weather, health claims, "st
 | `snap.privacy` | Your photo is read once and not saved. |
 | `snap.cancel` | Cancel |
 | `snap.confirm.title` | Is this your bar? |
-| `snap.confirm.food` | Looks like you're having… |
+| `snap.confirm.food` | Looks like you're having… (v1.1, food pairing; not shown in v1) |
+| `snap.signedInNote` | Signed in. Tap Snap my bar to choose a photo. (shown after sign-in when the browser won't open the picker without a new tap) |
 | `snap.confirm.hint` | Remove anything that's wrong and add what we missed. |
 | `snap.confirm.save` | Save these to My bar |
 | `snap.add` | Add ingredient |
@@ -154,9 +155,9 @@ Title "Add ingredient". Label "Ingredient". Buttons Cancel, Done. Announcement o
 | `drink.missing` | Missing |
 | `drink.glass` | Glass: {name} |
 | `drink.allergen` | TheCocktailDB is a recipe source, not an allergen guide. Check product labels. |
-| `drink.responsible` | Please drink responsibly. (alcoholic drinks only) |
-| `drink.alcNote` | One note by label, single source `src/lib/match.ts`: `MOCKTAIL_NOTE` "A mocktail: no alcohol in the recipe." for Non-alcoholic; `OPTIONAL_ALCOHOL_NOTE` "Alcohol is optional in this recipe; it works without." for Alcohol optional; `ALCOHOL_NOTE` "Contains alcohol. For adults of legal drinking age where you live." for Alcoholic and unknown. Copy the strings from the code, never retype them |
-| `drink.nonAlcAlt` | See a non-alcoholic alternative (link; alcoholic drinks only, when one exists) |
+| `drink.responsible` | Please drink responsibly. (alcoholic drinks only; this is `ALCOHOL_NOTE`, one line) |
+| `drink.alcNote` | One note by label, single source `src/lib/match.ts`: `MOCKTAIL_NOTE` "A mocktail: no alcohol in the recipe." for Non-alcoholic; `OPTIONAL_ALCOHOL_NOTE` "Alcohol is optional in this recipe; it works without." for Alcohol optional; `ALCOHOL_NOTE` "Please drink responsibly." for Alcoholic and unknown (code wins; this is the only responsible-drinking line, so `drink.responsible` is the same string and is not shown twice). Copy the strings from the code, never retype them |
+| `drink.nonAlcAlt` | See a non-alcoholic alternative (link on the drink detail; alcoholic drinks only, when one exists). The card version is `card.nonAlcPick`. There is no `NON_ALCOHOLIC_ALTERNATIVE` constant |
 | `drink.learn` | Learn the technique |
 | `drink.link` | {title} (opens publisher's site) |
 | `drink.attribution` | Recipe data and imagery: TheCocktailDB |
@@ -169,10 +170,10 @@ Title "Add ingredient". Label "Ingredient". Buttons Cancel, Done. Announcement o
 | Key | Copy |
 |---|---|
 | `fav.title` | Favourites |
-| `fav.filter` | All · Alcoholic · Non-alcoholic |
+| `fav.filter` | All · Alcoholic · Non-alcoholic. Alcoholic also includes "Alcohol optional" and unknown; Non-alcoholic is strict only |
 | `fav.empty` | Nothing saved yet. Tap the heart on a drink to keep it here. (button: Find a drink) |
 | `fav.emptyFiltered` | No {filter} favourites yet. |
-| `fav.removed` | Removed {name}. (button: Undo) |
+| `fav.removed` | Removed {name}. (button: Undo; stays 15 seconds) |
 | `fav.local` | Saved on this device only. Export a backup any time. |
 | `fav.export` / `fav.import` | Export favourites / Import favourites |
 | `fav.importBad` | That file isn't a Pocket Bartender backup. Nothing was changed. |
@@ -203,6 +204,9 @@ Title "Add ingredient". Label "Ingredient". Buttons Cancel, Done. Announcement o
 ### Privacy notice (DRAFT, plain words, lead to confirm)
 "Your photo is sent once to be read, then dropped. We don't save it. We never ask for your location. Your bar and favourites stay on your device. If you create an account we keep your email (or Google sign-in) so you can sign in. Recipes and images come from TheCocktailDB. Article links take you to other sites with their own privacy rules."
 
+### Attribution footer (Home, Results, drink detail)
+`drink.attribution` "Recipe data and imagery: TheCocktailDB" is a link to https://www.thecocktaildb.com/ (opens in browser). It appears under the footer links on Home, at the foot of Results, and on every drink detail.
+
 ## install help
 | Key | Copy |
 |---|---|
@@ -218,6 +222,7 @@ Title "How it works". Steps (ordered list):
 2. "Check the list. Remove anything wrong and add what we missed."
 3. "See what you can make. Drinks you can make now come first, with a score out of 100."
 4. "Make it. Follow the recipe, and try a mocktail any time."
+(No food-pairing step in v1; pairing is v1.1.)
 Then "What we don't do": "We don't save your photo. We never ask for your location. Mocktails are one tap away." Link: "Resources".
 
 ## resources
@@ -242,6 +247,13 @@ Offline note: "Links need internet."
 | `auth.confirm.done` | Email confirmed. Go back to Pocket Bartender and sign in. (button: Open Pocket Bartender) |
 | `auth.confirm.expired` | This link has expired. Ask for a new one. (button: Send a new link) |
 | `auth.confirm.outside` | You can close this tab and go back to the app. |
+| `auth.confirm.otherBrowser` | This link opened in a different browser from the one you signed up in. Go back to Pocket Bartender and sign in. If we still need to confirm your email, we can send a new link. (buttons: Sign in, Go to Home) |
+| `auth.reset.otherBrowser` | This link opened in a different browser from the one you asked from. Open it in that browser, or send a new link from this browser. (buttons: Send a new link, Go to Home) |
+| `auth.confirm.title` | Confirm your email (title of sheet mode 6) |
+| `auth.resend.body` | Your email isn't confirmed yet. We can send the link again. (body of mode 6; button: Resend link) |
+| `auth.emailNotConfirmed` | Confirm your email first. We can send the link again. (inline sign-in error only) |
+| `auth.busy.google` | Opening Google… |
+| `auth.busy.signOut` | Signing out… |
 | `auth.checkEmail` | We've sent a link to {email}. Open it on this device to finish. (buttons: Use a different email, Back to sign in; no "Open Mail") |
 | `auth.samePassword` | That's your current password. Choose a different one. |
 | `auth.notSetUp` | Sign-in isn't set up for this site yet. |
@@ -258,6 +270,7 @@ Offline note: "Links need internet."
 | `auth.reauth.title` | Confirm it's you |
 | `auth.reauth.body` | For your safety, sign in again to approve changes. |
 | `auth.reauth.failed` | That didn't match. Try again. |
+| `approve.reauthDone` | You're signed in again. Tap Approve to continue. (after a Google re-sign-in round trip) |
 All other sign-in strings (wrong password, not confirmed, too many tries, Google cancelled, service down): see the table in `auth-flows.md`.
 
 ## agents
@@ -310,12 +323,12 @@ All other sign-in strings (wrong password, not confirmed, too many tries, Google
 | `proposal.counts` | {a} lines added, {b} removed |
 | `proposal.showAll` | Show all {n} lines |
 | `proposal.diffLabel` | Changes in {path} |
-| `proposal.base` | Based on main at {sha}. |
 | `proposal.checks.ok` | All paths are allowed. No secrets found. |
 | `proposal.checks.blocked` | Can't approve: {plain reason}. |
 | `proposal.approve` | Approve |
 | `proposal.reject` | Reject |
-| `proposal.reject.reason` | Reason (optional) |
+| `proposal.reject.confirm` | Reject this proposal? Nothing will be published. (alert-style; buttons: Cancel, Reject. No reason field in v1) |
+| `proposal.approveOff` | Approve isn't switched on yet. You can review the change and reject it. (shown beside the disabled Approve when the server switch `CONSOLE_APPROVE_ENABLED` is off) |
 | `proposal.notFound` | We couldn't find that proposal. (button: Back to agents, goes to `/console`) |
 | `proposal.offline` | You're offline. You can read this, but not approve it. |
 
@@ -323,7 +336,7 @@ All other sign-in strings (wrong password, not confirmed, too many tries, Google
 | Key | Copy |
 |---|---|
 | `approve.confirm.title` | Approve and publish? |
-| `approve.confirm.body` | This commits {n} files to main, the live site. The site rebuilds in a minute or two. (buttons: Cancel, Approve and publish) |
+| `approve.confirm.body` | (alert-style, no commit sha) This commits {n} files to main, the live site. The site rebuilds in a minute or two. (buttons: Cancel, Approve and publish) |
 | `approve.working` | Publishing… |
 | `approve.committed` | Published. Commit {sha} (link, opens in browser). The site is rebuilding. |
 | `approve.conflict` | Main changed since this was proposed, so nothing was published. (buttons: Ask the agent to update it, Back to proposals) |

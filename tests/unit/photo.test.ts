@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_EDGE, base64FromDataUrl, fitWithin } from "../../src/lib/photo";
+import { MAX_EDGE, PRESELECT_CONFIDENCE, base64FromDataUrl, fitWithin, splitByConfidence } from "../../src/lib/photo";
 
 describe("photo resize maths", () => {
   it("never upscales a small photo", () => {
@@ -16,5 +16,13 @@ describe("photo resize maths", () => {
   it("strips the data-URL prefix", () => {
     expect(base64FromDataUrl("data:image/jpeg;base64,QUJD")).toBe("QUJD");
     expect(base64FromDataUrl("nonsense")).toBe("");
+  });
+});
+
+describe("photo results: what starts selected", () => {
+  it("preselects items at 0.5 or above and leaves the rest unselected", () => {
+    expect(PRESELECT_CONFIDENCE).toBe(0.5);
+    const out = splitByConfidence([{ name: "Gin", confidence: 0.9 }, { name: "lime juice", confidence: 0.5 }, { name: "Vodka", confidence: 0.49 }, { name: "gin", confidence: 0.4 }]);
+    expect(out).toEqual({ selected: ["gin", "lime juice"], maybe: ["vodka"] });
   });
 });

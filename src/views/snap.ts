@@ -3,7 +3,7 @@ import { svgIcon } from "../lib/sprite";
 import { announce } from "../lib/announce";
 import { bar, displayName } from "../lib/bar";
 import { postVision, ApiFailure } from "../lib/api";
-import { preparePhoto, type PreparedPhoto } from "../lib/photo";
+import { preparePhoto, splitByConfidence, type PreparedPhoto } from "../lib/photo";
 import { isSignedIn } from "../lib/session";
 import { navigate } from "../lib/router";
 import { button, openSheet, rateLimitedCard, statusCard } from "./components";
@@ -78,7 +78,8 @@ export const snapView: View = (ctx) => {
       const res = await postVision({ mode: "bar", image: { mediaType: "image/jpeg", data: photo.base64 } }, abort.signal);
       if (!ctx.alive()) return;
       if (res.items.length === 0) { showFailure("empty"); return; }
-      showConfirm(res.items.map((i) => i.name.toLowerCase()), true);
+      const { selected, maybe } = splitByConfidence(res.items);
+      showConfirm(selected, true, maybe);
     } catch (e) {
       if (!ctx.alive() || (e instanceof DOMException && e.name === "AbortError")) return;
       const f = e instanceof ApiFailure ? e : null;
@@ -115,14 +116,26 @@ export const snapView: View = (ctx) => {
     card.querySelector<HTMLElement>("h2")?.focus();
   }
 
-  function showConfirm(detected: string[], fromPhoto: boolean): void {
+  function showConfirm(detected: string[], fromPhoto: boolean, unsure: string[] = []): void {
     status.textContent = "";
     clearThumb();
     photo = null; // the photo is gone once we have the list
     const items = [...new Set([...detected, ...bar.names()])];
     const save = h("input", { type: "checkbox", id: "snap-save", class: "check-input" });
     const list = h("div", {});
+    const maybeHost = h("div", {});
+    const paintMaybe = () => {
+      const left = unsure.filter((n) => !items.includes(n));
+      if (left.length === 0) { maybeHost.replaceChildren(); return; }
+      maybeHost.replaceChildren(h("p", { class: "muted", id: "maybe-title" }, COPY.snapMaybe),
+        h("ul", { class: "chips", "aria-labelledby": "maybe-title" }, ...left.map((n) => {
+          const b = button(`Add ${displayName(n)}`, "btn btn-secondary", "plus", () => { items.push(n); announce(`Added ${displayName(n)}`); paint(); });
+          b.setAttribute("aria-pressed", "false");
+          return h("li", {}, b);
+        })));
+    };
     const paint = () => {
+      paintMaybe();
       list.replaceChildren(items.length ? chipList(items, (n) => { items.splice(items.indexOf(n), 1); announce(`Removed ${displayName(n)}`); paint(); }) : h("p", { class: "muted" }, "No ingredients yet. Add what you have."));
       show.disabled = items.length === 0;
     };
@@ -142,7 +155,7 @@ export const snapView: View = (ctx) => {
     stage.replaceChildren(h("section", { class: "section", "aria-labelledby": "confirm-title" },
       h("h2", { id: "confirm-title", tabindex: "-1" }, COPY.snapConfirmTitle),
       h("p", { class: "muted" }, fromPhoto ? COPY.snapConfirmHint : "Type what you have, then see what you can make."),
-      list, h("div", { class: "actions" }, add),
+      list, maybeHost, h("div", { class: "actions" }, add),
       h("label", { class: "check-row", for: "snap-save" }, save, h("span", {}, COPY.snapSave)), show));
     paint();
     stage.querySelector<HTMLElement>("#confirm-title")?.focus();

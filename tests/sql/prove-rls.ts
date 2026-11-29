@@ -2,7 +2,8 @@
 // sign-up creates a 'user' profile (metadata can't make you super_admin); people read only their own row;
 // nobody can insert, update (role) or delete through the API roles; anon reads nothing; the guard trigger
 // blocks role changes even if someone later grants UPDATE; only the owner's SQL (taken from the runbook)
-// grants super_admin; deleting the auth user removes the profile.
+// grants super_admin; deleting the auth user removes the profile. Also 0002_lock_rls_auto_enable.sql: the API
+// roles lose EXECUTE on public.rls_auto_enable() while the ensure_rls event trigger keeps turning RLS on.
 //
 // Needs PostgreSQL 14+ binaries (initdb, pg_ctl, psql) on PATH or in /usr/lib/postgresql/<v>/bin.
 // No network: the server listens only on a Unix socket in a temp folder, which is deleted afterwards.
@@ -18,6 +19,7 @@ import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const MIGRATION = join(repo, "supabase/migrations/0001_profiles.sql");
+const MIGRATION_0002 = join(repo, "supabase/migrations/0002_lock_rls_auto_enable.sql");
 const STUBS = join(repo, "tests/sql/supabase-stubs.sql");
 const RUNBOOK = join(repo, "docs/runbooks/supabase-setup.md");
 
@@ -159,10 +161,41 @@ try {
   ok(`delete from auth.users where id = '${B}'`);
   assert.equal(ok(`select count(*) from public.profiles where id = '${B}'`), "0"); check();
 
+  // 0002: lock down the pre-existing public.rls_auto_enable() (Security Advisor 0028/0029). The function and its
+  // ensure_rls event trigger are not ours (they exist in the live project), so a stand-in modelled on Supabase's
+  // "auto enable RLS" event-trigger example is created here first, with default (PUBLIC) execute rights.
+  fails(readFileSync(MIGRATION_0002, "utf8"), /function public\.rls_auto_enable\(\) does not exist/); check(); // runbook: skip if absent
+  ok(`create function public.rls_auto_enable() returns event_trigger language plpgsql security definer set search_path = pg_catalog as $$
+      declare cmd record;
+      begin
+        for cmd in select * from pg_event_trigger_ddl_commands()
+                   where command_tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO') and object_type in ('table', 'partitioned table')
+        loop
+          if cmd.schema_name = 'public' then execute format('alter table if exists %s enable row level security', cmd.object_identity); end if;
+        end loop;
+      end $$;
+      create event trigger ensure_rls on ddl_command_end when tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+        execute function public.rls_auto_enable();`);
+  assert.equal(ok(runbookSql("check-rls-auto-enable")), "t", "stand-in starts like the live project: anon can execute"); check();
+  ok(readFileSync(MIGRATION_0002, "utf8"));
+  ok(readFileSync(MIGRATION_0002, "utf8")); // re-running is harmless
+  assert.equal(ok(runbookSql("check-rls-auto-enable")), "f", "runbook check query returns f after 0002"); check();
+  for (const role of ["anon", "authenticated"]) {
+    assert.equal(ok(`select has_function_privilege('${role}', 'public.rls_auto_enable()', 'execute')`), "f", `${role} can't execute rls_auto_enable`); check();
+  }
+  assert.equal(ok(`select count(*) from pg_proc p, aclexplode(p.proacl) a where p.oid = 'public.rls_auto_enable()'::regprocedure and a.grantee = 0`),
+    "0", "PUBLIC holds no execute right"); check();
+  assert.equal(ok(`select evtenabled from pg_event_trigger where evtname = 'ensure_rls'`), "O", "ensure_rls stays enabled"); check();
+  // The trigger still fires for a non-superuser who can't execute the function (event triggers don't check EXECUTE).
+  ok(`create role pb_migrator nologin; grant create, usage on schema public to pb_migrator`);
+  ok(`begin; set local role pb_migrator; create table public.pb_new_table (id int); commit;`);
+  assert.equal(ok(`select relrowsecurity from pg_class where oid = 'public.pb_new_table'::regclass`), "t", "new tables still get RLS after 0002"); check();
+  ok(`drop table public.pb_new_table; revoke all on schema public from pb_migrator; drop role pb_migrator`);
+
   const version = ok("show server_version").split(" ")[0];
   console.log(`PASS tests/sql/prove-rls.ts: PostgreSQL ${version}, ${checks} checks; RLS own-row reads, select-only grants, ` +
     "trigger→'user' (metadata ignored), no API writes, role guard, owner-only super_admin via the runbook SQL " +
-    "(confirmed email only, UPDATE 1), cascade delete");
+    "(confirmed email only, UPDATE 1), cascade delete; 0002 locks rls_auto_enable() and ensure_rls still works");
 } finally {
   if (started) run(BIN.pg_ctl, ["-D", data, "-m", "immediate", "stop"]);
   rmSync(dir, { recursive: true, force: true });

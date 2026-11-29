@@ -75,6 +75,7 @@ export const COPY = {
   snapAnalysing: "Looking at your bar…",
   snapConfirmTitle: "Is this your bar?",
   snapConfirmHint: "Remove anything that's wrong and add what we missed.",
+  snapMaybe: "Not sure about these. Tap to add any you have.",
   snapSave: "Save these to My bar",
   snapAdd: "Add ingredient",
   snapShow: "Show drinks",
