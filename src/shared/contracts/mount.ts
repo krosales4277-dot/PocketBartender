@@ -17,3 +17,17 @@ export type Mount = (el: HTMLElement) => Unmount | Promise<Unmount>;
 
 export interface ConsoleModule { mountConsole: Mount }
 export interface AuthModule { mountAuthPage: Mount }
+
+/**
+ * One event any screen (e.g. the Agents page) dispatches on `window` to ask the app shell to open the
+ * sign-in sheet. Cancelable: the shell calls `preventDefault()` to say it handled it, then calls
+ * `done(signedIn)` exactly once when the sheet closes. Reasons map to sheet modes in the shell:
+ * "reauth" → "Confirm it's you" (email read-only); "expired" → sign-in with the session-expired line;
+ * "agents" → sign-in with the Agents reason line.
+ */
+export const OPEN_SIGN_IN_EVENT = "pb:open-sign-in";
+export interface OpenSignInDetail {
+  reason: "agents" | "reauth" | "expired";
+  returnFocus: () => HTMLElement | null;
+  done: (signedIn: boolean) => void;
+}
