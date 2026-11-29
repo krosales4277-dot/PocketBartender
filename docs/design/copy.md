@@ -87,10 +87,10 @@ Each reason is a plain statement computed from the score inputs. A reason is sho
 | `why.missingFew` | `{a}` `{b}` | You have {a} of {b} ingredients. | more than one missing; {a} = ingredients you have plus substitutions, {b} = required ingredients |
 | `why.substitution` | `{have}` `{need}` | Works with {have} instead of {need}. | a substitution is used |
 | `why.iba` | none | An IBA official cocktail. | `strIBA` set or tag `IBA`, and `source` is not `classics` (every classic is IBA, so the classic reason covers it) |
-| `why.balance` | `{family}` | Classic proportions: {family}. | balance matched and measures parsed; {family} is one of: sour, dry sour, liqueur sour |
+| `why.balance` | `{template}` | Classic proportions: {template}. | balance matched and measures parsed; {template} is one of: sour, dry sour, liqueur sour |
 | `why.classic` | none | Picked from the IBA classics list. | `source = classics` |
 | `why.popular` | none | On TheCocktailDB's popular list. | `source = popular` |
-| `why.pairing` | `{text}` | Pairs with what you're eating: {text}. | food flow only; text from Lou |
+| `why.pairing` | `{reason}` | Pairs with what you're eating: {reason}. | food flow only; reason from Lou |
 There is no `why.preference` (dropped). Never shown: weather, health claims, "strongest", counts of people, anything not computed.
 
 ## snap
