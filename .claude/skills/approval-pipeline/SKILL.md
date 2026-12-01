@@ -22,7 +22,7 @@ States: `pending → approving → committed`, or `rejected`, `conflict`, `error
 
 ## Path allow-list (server code, default deny)
 - Source of truth: `WRITE_DENY` in `netlify/functions/_shared/allowlist.ts`; read it before changing this list. Write allowed roughly under `src/`, `public/`, `tests/`, `docs/`, `index.html`, minus the deny list.
-- Also write-denied (WRITE_DENY): `src/auth/**`, `docs/adr/**`, `docs/runbooks/**`, `docs/security/**`, `docs/06-auth-and-roles.md`, `tests/functions|sql|security|guards/**`, build/test config files, `public/*.js` (incl. `_headers`, `_redirects`, `sw.js`), and `src/lib/match.*`, `src/lib/ingredients.*`, `src/data/classic-picks.*` at any extension or as folders, plus their tests.
+- Also write-denied (WRITE_DENY): `src/auth/**`, `docs/adr/**`, `docs/runbooks/**`, `docs/security/**`, `docs/06-auth-and-roles.md`, `tests/functions|sql|security|guards/**`, `tsconfig*.json` / `jsconfig*.json` and `package.json` at any depth (esbuild reads the nearest one, B4-ter), plus vite/vitest/playwright/eslint configs, `public/*.js` (incl. `_headers`, `_redirects`, `sw.js`), and `src/lib/match.*`, `src/lib/ingredients.*`, `src/data/classic-picks.*` at any extension or as folders, plus their tests.
 - Always denied: `netlify/**`, `netlify.toml`, `.github/**`, `.claude/**`, `CLAUDE.md`, `package.json`, lockfiles, `.env*`, key files, `node_modules/**`.
 - Path checks: relative, no `..`, no leading `/`, no `\`, no control chars or `%`-encoding, POSIX-normalised, case-sensitive, ≤ 200 chars.
 - Limits: ≤ 10 files, ≤ 200 KB each, UTF-8 text.
