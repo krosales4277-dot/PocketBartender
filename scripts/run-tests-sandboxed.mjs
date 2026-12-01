@@ -81,10 +81,12 @@ export function startTicks(pid) {
 
 /**
  * Same-user processes that started at or after `since` (clock ticks) and are not us or zombies.
- * `all` (CI / Netlify, a single-purpose machine): every such process. Otherwise (a developer machine, where an
- * unrelated program may start during the run): only orphans (parent pid 1, or a parent that no longer exists) or processes that
- * carry this run's PB_TEST_TMP marker in their environment. Known local-only gap: where a subreaper (not pid 1)
- * adopts orphans, an unmarked orphan of a test that cleared its environment is not found; CI/Netlify use `all`.
+ * Both modes use the same targeted rule: only orphans (parent pid 1, or a parent that no longer exists) or processes
+ * that carry this run's PB_TEST_TMP marker in their environment. A blanket "every same-user process" rule was tried
+ * for CI/Netlify and failed every deploy: it also caught Netlify's own build helpers. `all` now only changes the log
+ * line. Known gap: where a subreaper (not pid 1) adopts orphans, an unmarked orphan of a test that cleared its
+ * environment is not found. Accepted: production deploys only from Git-triggered Netlify builds, and V1 proves there
+ * that orphans reparent to pid 1.
  * @param {number} since @param {string} marker @param {boolean} all
  * @returns {number[]}
  */
