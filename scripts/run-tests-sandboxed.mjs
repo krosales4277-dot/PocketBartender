@@ -102,7 +102,11 @@ function stragglers(since, marker, all) {
     } catch {
       continue;
     }
-    if (!all) {
+    // Both modes use the targeted rule. A blanket same-user sweep (the old `all` mode) also caught Netlify's own
+    // build helpers started during the run, could not stop them and failed every Netlify deploy (2026-11-30/12-01).
+    // `all` now only changes the log line; Approve stays off until V1 confirms orphans reparent to pid 1 on Netlify.
+    void all;
+    {
       let marked = false;
       try {
         marked = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").includes(`PB_TEST_TMP=${marker}`);
