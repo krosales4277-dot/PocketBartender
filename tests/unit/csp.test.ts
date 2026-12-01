@@ -27,7 +27,6 @@ describe("supabaseOrigin", () => {
     ["lookalike prefix", "https://evil.com/https://abcdefghijklmnopqrst.supabase.co"],
     ["userinfo trick", "https://abcdefghijklmnopqrst.supabase.co@evil.com"],
     ["other host", "https://abcdefghijklmnopqrst.supabase.com"],
-    ["trailing slash", `${GOOD}/`],
     ["path", `${GOOD}/rest/v1`],
     ["port", `${GOOD}:443`],
     ["uppercase ref", "https://ABCDEFGHIJKLMNOPQRST.supabase.co"],
@@ -37,6 +36,14 @@ describe("supabaseOrigin", () => {
     ["placeholder", "https://<project-ref>.supabase.co"],
   ])("rejects %s", (_n, url) => {
     expect(() => supabaseOrigin({ SUPABASE_URL: url })).toThrow();
+  });
+  it("forgives a trailing slash, surrounding spaces and quotes, and returns the bare origin", () => {
+    expect(supabaseOrigin({ SUPABASE_URL: `${GOOD}/` })).toBe(GOOD);
+    expect(supabaseOrigin({ SUPABASE_URL: `  "${GOOD}/"  ` })).toBe(GOOD);
+    expect(supabaseOrigin({ SUPABASE_URL: `${GOOD}/`, VITE_SUPABASE_URL: GOOD })).toBe(GOOD);
+  });
+  it("still rejects a path after the origin even with a trailing slash", () => {
+    expect(() => supabaseOrigin({ SUPABASE_URL: `${GOOD}/rest/` })).toThrow();
   });
   it("rejects two different values", () => {
     expect(() => supabaseOrigin({ SUPABASE_URL: GOOD, VITE_SUPABASE_URL: "https://zzzzzzzzzzzzzzzzzzzz.supabase.co" })).toThrow();
