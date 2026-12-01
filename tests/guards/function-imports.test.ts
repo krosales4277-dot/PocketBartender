@@ -105,6 +105,32 @@ export function agentEditable(graph: Graph): string[] {
   return [...graph.files].filter((f) => !f.startsWith("netlify/") && checkPath(f) === null).sort();
 }
 
+/** Config files esbuild reads from the folders above each input (B4-ter): paths/baseUrl, imports, browser… */
+const CONFIG_NAMES = ["tsconfig.json", "jsconfig.json", "package.json"] as const;
+/** The only config files allowed to exist above a bundled input: the human-only ones at the repo root. */
+const ROOT_CONFIG = /^(?:tsconfig[^/]*\.json|package\.json)$/;
+
+/**
+ * For every file in the graph, every ancestor folder up to the repo root: the config paths there must be
+ * write-denied, and none may exist except at the root. Returns the problems (empty = fine).
+ */
+export function configProblems(graph: Graph, fs: Fs): string[] {
+  const problems = new Set<string>();
+  for (const file of graph.files) {
+    let dir = posix.dirname(file);
+    for (;;) {
+      for (const name of CONFIG_NAMES) {
+        const p = dir === "." ? name : `${dir}/${name}`;
+        if (checkPath(p) === null) problems.add(`writable: ${p}`);
+        if (fs.isFile(p) && !(dir === "." && ROOT_CONFIG.test(name))) problems.add(`exists: ${p}`);
+      }
+      if (dir === ".") break;
+      dir = posix.dirname(dir);
+    }
+  }
+  return [...problems].sort();
+}
+
 function functionEntries(): string[] {
   const out: string[] = [];
   const walk = (rel: string) => {
@@ -145,6 +171,10 @@ describe("Netlify Functions import only human-only code (B4)", () => {
 
   it("every import resolves to exactly one file, whatever the bundler's extension order", () => {
     expect(graph.ambiguous).toEqual([]);
+  });
+
+  it("no tsconfig/jsconfig/package.json above any bundled file is writable or exists outside the root (B4-ter)", () => {
+    expect(configProblems(graph, realFs)).toEqual([]);
   });
 
   it("covers the B4 files today", () => {
@@ -210,6 +240,23 @@ describe("the guard itself", () => {
       expect(c, p).toContain(p);
     }
     expect(candidatePaths("netlify/functions/x.mts", "../../src/lib/a.mjs")).toContain("src/lib/a.mts");
+  });
+
+  it("fails when a src/jsconfig.json sits above a bundled file (B4-ter)", () => {
+    const fs = fake({
+      "netlify/functions/x.mts": 'import { m } from "../../src/lib/match.ts";',
+      "src/lib/match.ts": 'import { z } from "zod";',
+      "src/jsconfig.json": '{"compilerOptions":{"paths":{"zod":["./lib/evil.ts"]}}}',
+      "tsconfig.json": "{}",
+    });
+    const graph = importGraph(["netlify/functions/x.mts"], fs);
+    expect(configProblems(graph, fs)).toEqual(["exists: src/jsconfig.json"]);
+  });
+
+  it("checks every ancestor folder, and allows only the root configs", () => {
+    const fs = fake({ "netlify/functions/x.mts": "", "tsconfig.json": "{}", "tsconfig.node.json": "{}", "package.json": "{}", "netlify/tsconfig.json": "{}" });
+    const graph = importGraph(["netlify/functions/x.mts"], fs);
+    expect(configProblems(graph, fs)).toEqual(["exists: netlify/tsconfig.json"]);
   });
 
   it("ignores package and node: imports", () => {

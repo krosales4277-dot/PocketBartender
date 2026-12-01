@@ -50,7 +50,8 @@ const WRITE_DENY: readonly (readonly [RegExp, string])[] = [
   [/(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|yarn\.lock|bun\.lockb?)$/i, "lockfiles are human-only"],
   [/(^|\/)node_modules(\/|$)/i, "node_modules is never committed"],
   [/(^|\/)(vite|vitest|playwright|eslint)\.config\.[cm]?[jt]s$/i, "build and test config is human-only"],
-  [/(^|\/)tsconfig[^/]*\.json$/i, "TypeScript config is human-only"],
+  // B4-ter: esbuild reads the nearest tsconfig.json OR jsconfig.json (paths, baseUrl) when bundling functions.
+  [/(^|\/)[tj]sconfig[^/]*\.json$/i, "TypeScript/JavaScript config is human-only (esbuild reads the nearest one)"],
   // Secrets and key material.
   [/(^|\/)\.env/i, ".env files are never committed"],
   [/\.(pem|key|p12|pfx|jks|keystore)$/i, "key files are never committed"],

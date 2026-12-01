@@ -798,6 +798,26 @@ describe("checkPath: B4 stems at any extension or as a folder (B4-bis)", () => {
   });
 });
 
+// B4-ter (Vera): esbuild reads the nearest tsconfig.json or jsconfig.json; compilerOptions.paths could send a
+// bare import like "zod" in a function bundle to agent code. Refused at propose AND at approve (same checks).
+describe("checkPath: jsconfig / tsconfig anywhere (B4-ter)", () => {
+  const probe = JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { zod: ["./lib/evil.ts"] } } });
+  it.each(["src/jsconfig.json", "src/lib/jsconfig.json", "src/data/JSConfig.json", "docs/jsconfig.json", "tests/x/jsconfig.json", "jsconfig.json", "src/tsconfig.json", "src/jsconfig.app.json"])(
+    "denies %s",
+    (p) => {
+      expect(checkPath(p)).toBe("denied path");
+      expect(denyReason(p)).toBe("TypeScript/JavaScript config is human-only (esbuild reads the nearest one)");
+      // checkProposal is what both propose_change and Approve run.
+      const r = checkProposal({ files: [{ path: p, action: "create", content: probe }] });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.errors.map((e) => e.code)).toEqual(["bad_path"]);
+    },
+  );
+  it.each(["src/data/config.json", "docs/jsconfig-notes.md", "src/lib/js-config.json"])("still allows %s", (p) => {
+    expect(checkPath(p)).toBeNull();
+  });
+});
+
 // N-1 tripwire (Vera final review): reading another process's environment or memory through /proc.
 describe("contentFlags: N-1 /proc tripwire", () => {
   const t = (body: string) => contentFlags(`import { it, expect } from "vitest";\n${body}\nit("x", () => { expect(1).toBe(1); });`, "tests/unit/a.test.ts");

@@ -31,6 +31,13 @@ export const WRITE_MUST_DENY: readonly string[] = [
   "src/data/classic-picks.js",
   "src/data/classic-picks/index.ts",
   "src/lib/match.ts/index.js",
+  // B4-ter: a jsconfig/tsconfig anywhere could redirect bare imports in function bundles (compilerOptions.paths)
+  "src/jsconfig.json",
+  "src/lib/jsconfig.json",
+  "src/data/JSConfig.json",
+  "docs/jsconfig.json",
+  "tests/x/jsconfig.json",
+  "src/tsconfig.json",
   // …and their tests (plus reasons.test.ts: reasons.ts calls match.ts scoring)
   "tests/unit/match.test.ts",
   "tests/unit/ingredients.test.ts",
