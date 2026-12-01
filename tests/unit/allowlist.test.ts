@@ -791,6 +791,7 @@ describe("checkPath: B4 stems at any extension or as a folder (B4-bis)", () => {
     "src/lib/match.cts", "src/lib/match.json", "src/lib/match.test-data.ts", "src/lib/match/index.ts", "src/lib/match/index.js",
     "src/lib/Match.JS", "src/lib/ingredients.js", "src/lib/ingredients/index.ts", "src/data/classic-picks.js",
     "src/data/classic-picks.json", "src/data/classic-picks/index.mjs", "SRC/data/Classic-Picks.js",
+    "src/lib/match.ts/index.js", "src/lib/ingredients.ts/index.mjs", "src/data/classic-picks.ts/index.cjs",
   ])("denies %s", (p) => {
     expect(checkPath(p)).not.toBeNull();
     expect(checkProposal({ files: [{ path: p, action: "create", content: "export {};" }] }).ok).toBe(false);

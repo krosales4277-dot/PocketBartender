@@ -68,8 +68,9 @@ const WRITE_DENY: readonly (readonly [RegExp, string])[] = [
   // tests/guards/function-imports.test.ts fails if a function ever imports another agent-editable file.
   // B4-bis: the whole stem at ANY extension and as a folder, because a bundler that tries .js before .ts
   // (or /index.*) would otherwise pick up an agent-written sibling such as src/lib/match.js.
-  [/^src\/lib\/(?:match|ingredients)(?:\.[^/]+)?$|^src\/lib\/(?:match|ingredients)\//i, "code the Netlify Functions import is human-only (B4)"],
-  [/^src\/data\/classic-picks(?:\.[^/]+)?$|^src\/data\/classic-picks\//i, "code the Netlify Functions import is human-only (B4)"],
+  // Also a folder named after the file (src/lib/match.ts/index.js), which esbuild tries for "./match.ts".
+  [/^src\/lib\/(?:match|ingredients)(?:\.[^/]+)?(?:\/|$)/i, "code the Netlify Functions import is human-only (B4)"],
+  [/^src\/data\/classic-picks(?:\.[^/]+)?(?:\/|$)/i, "code the Netlify Functions import is human-only (B4)"],
   [/^docs\/decisions\.md$/i, "the lead's decision log is human-only (D8 #10)"],
   [/^docs\/security\//i, "security policy docs are human-only"],
   // Docs that steer operations, auth and architecture: a misleading edit would steer the lead or other agents.

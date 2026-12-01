@@ -30,6 +30,7 @@ export const WRITE_MUST_DENY: readonly string[] = [
   "src/lib/ingredients.js",
   "src/data/classic-picks.js",
   "src/data/classic-picks/index.ts",
+  "src/lib/match.ts/index.js",
   // …and their tests (plus reasons.test.ts: reasons.ts calls match.ts scoring)
   "tests/unit/match.test.ts",
   "tests/unit/ingredients.test.ts",
