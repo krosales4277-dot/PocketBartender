@@ -27,8 +27,10 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 /** Validate the public build-time config. Pure; unit-tested. Returns null when unset or unusable. */
 export function readBrowserConfig(env: Record<string, unknown>): BrowserAuthConfig | null {
-  const rawUrl = env.VITE_SUPABASE_URL;
-  const key = env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  // Forgive spaces or quotes pasted around the values in the Netlify UI.
+  const tidy = (v: unknown): unknown => (typeof v === "string" ? v.trim().replace(/^["']|["']$/g, "").trim() : v);
+  const rawUrl = tidy(env.VITE_SUPABASE_URL);
+  const key = tidy(env.VITE_SUPABASE_PUBLISHABLE_KEY);
   if (typeof rawUrl !== "string" || typeof key !== "string" || !rawUrl.trim() || !key.trim()) return null;
   let url: URL;
   try { url = new URL(rawUrl.trim()); } catch { return null; }

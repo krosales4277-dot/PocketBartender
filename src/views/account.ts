@@ -2,6 +2,7 @@
 // The auth client and sheet load lazily, so the app shell stays small and works with no Supabase config.
 import { h } from "../lib/dom";
 import { COPY } from "./copy";
+import { announceAuthChanged } from "./header-account";
 import { openAuthSheet, type SheetMode } from "./auth-dialog";
 
 let stopListening: (() => void) | null = null;
@@ -43,6 +44,7 @@ export function accountSection(): HTMLElement {
       out.textContent = COPY.signingOut;
       status.textContent = COPY.signingOut;
       void signOut().then(() => {
+        announceAuthChanged();
         status.textContent = "You've signed out on this device.";
         heading.focus();
       }).catch(() => {

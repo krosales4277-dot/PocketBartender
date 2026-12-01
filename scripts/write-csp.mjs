@@ -11,8 +11,10 @@ const ORIGIN = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
 
 /** @param {Record<string, string | undefined>} env @returns {string | null} the validated origin, or null when unset. Throws on anything else. */
 export function supabaseOrigin(env) {
-  const a = env.SUPABASE_URL?.trim() || "";
-  const b = env.VITE_SUPABASE_URL?.trim() || "";
+  // Forgive harmless formatting from the Netlify UI: surrounding spaces or quotes and trailing slashes.
+  const tidy = (/** @type {string | undefined} */ v) => (v ?? "").trim().replace(/^["']|["']$/g, "").trim().replace(/\/+$/, "");
+  const a = tidy(env.SUPABASE_URL);
+  const b = tidy(env.VITE_SUPABASE_URL);
   if (a && b && a !== b) throw new Error("SUPABASE_URL and VITE_SUPABASE_URL differ; set them to the same value");
   const url = a || b;
   if (!url) return null;

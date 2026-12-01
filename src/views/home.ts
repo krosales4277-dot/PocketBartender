@@ -9,6 +9,8 @@ import type { PicksResponse } from "../shared/contracts/drinks";
 import { attributionLine, compact, button, drinkCard, linkButton, rateLimitedCard, segmented, skeletonCards, statusCard } from "./components";
 import { cardContext, isMocktail, nonAlcoholicOf, rankRecipes } from "./ranking";
 import { COPY } from "./copy";
+import { AUTH_CHANGED_EVENT, authConfiguredHint, storedEmail } from "./header-account";
+import { openAuthSheet } from "./auth-dialog";
 import type { View } from "./types";
 
 let cachedPicks: PicksResponse | null = null; // this visit only; the service worker keeps the offline copy
@@ -28,6 +30,14 @@ export const homeView: View = (ctx) => {
     void paintPicks();
   };
   mock.addEventListener("click", () => { setMocktails(mock.getAttribute("aria-pressed") !== "true", true); });
+  // Snap needs an account: say so under the hero while signed out (only when sign-in is set up in this build).
+  const signInLink = h("button", { type: "button", class: "link-btn" }, COPY.homeSignIn);
+  const signInNote = h("p", { class: "muted small hero-signin", hidden: true }, COPY.homeSignInNote, " ", signInLink);
+  const paintSignIn = () => { signInNote.hidden = !authConfiguredHint() || storedEmail() !== null; };
+  paintSignIn();
+  window.addEventListener(AUTH_CHANGED_EVENT, paintSignIn);
+  ctx.onLeave(() => window.removeEventListener(AUTH_CHANGED_EVENT, paintSignIn));
+  signInLink.addEventListener("click", () => { void openAuthSheet("sign-in", () => (signInLink.isConnected && !signInNote.hidden ? signInLink : document.getElementById("main"))).catch(() => undefined); });
   const hero = h("section", { class: "hero", "aria-labelledby": "hero-title" },
     h("div", { class: "hero-inner" },
       svgIcon("camera", "l", "hero-icon"),
@@ -36,7 +46,8 @@ export const homeView: View = (ctx) => {
       linkButton(COPY.snapAction, "/snap", "btn btn-primary btn-block btn-tall", "camera"),
       linkButton(COPY.typeAction, "/bar", "btn btn-secondary btn-block"),
       mock,
-      h("p", { class: "muted small" }, svgIcon("info", "s"), COPY.snapPrivacy)));
+      h("p", { class: "muted small" }, svgIcon("info", "s"), COPY.snapPrivacy),
+      signInNote));
 
   const picksHost = h("section", { class: "section", "aria-labelledby": "picks-title" });
   const favHost = h("section", { class: "section", "aria-labelledby": "fav-title" });

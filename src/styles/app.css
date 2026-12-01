@@ -116,7 +116,14 @@ html.no-tabbar .toasts { bottom: calc(var(--space-5) + env(safe-area-inset-botto
   background: var(--glass-regular-bg); -webkit-backdrop-filter: var(--glass-regular-filter); backdrop-filter: var(--glass-regular-filter);
   box-shadow: var(--glass-edge), 0 1px 0 var(--color-border); }
 .topbar-slot { width: var(--target-min); height: var(--target-min); display: flex; align-items: center; justify-content: center; flex: none; }
-.topbar-title { flex: 1; margin: 0; text-align: center; font-size: var(--text-headline); font-weight: var(--weight-semibold); overflow-wrap: anywhere;
+.topbar-actions { display: flex; align-items: center; gap: var(--space-1); flex: none; }
+.header-auth { display: flex; align-items: center; }
+.header-auth[hidden], .header-signin[hidden], .header-account[hidden] { display: none; }
+.header-signin { padding: var(--space-2) var(--space-3); font-size: var(--text-subhead); line-height: var(--lh-subhead); white-space: nowrap; }
+.header-account { background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--weight-semibold); font-size: var(--text-subhead); }
+.link-btn { display: inline-flex; align-items: center; min-height: var(--target-min); padding: 0 var(--space-1); border: 0; background: none; color: var(--color-link); font: inherit; text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
+.hero-signin[hidden] { display: none; }
+.topbar-title { flex: 1; min-width: 0; margin: 0; text-align: center; font-size: var(--text-headline); font-weight: var(--weight-semibold); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .topbar-title.is-display { font-family: var(--font-display); }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--target-min); height: var(--target-min); padding: 0; border: 1px solid transparent;

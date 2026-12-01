@@ -115,6 +115,11 @@ export const COPY = {
   favImportBad: "That file isn't a Pocket Bartender backup. Nothing was changed.",
 
   signedInAs: "Signed in as",
+  signIn: "Sign in",
+  accountButton: (email: string) => `Account, signed in as ${email}`,
+  accountButtonNoEmail: "Account, signed in",
+  homeSignIn: "Sign in or create an account",
+  homeSignInNote: "Snap my bar needs an account. Typing ingredients doesn't.",
   deleteSoon: "To delete your account, email us. Contact details coming soon.",
   clearConfirm: "Remove your bar, favourites and settings from this device? This can't be undone.",
   importDone: "Your data was imported.",

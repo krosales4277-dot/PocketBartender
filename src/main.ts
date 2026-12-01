@@ -93,6 +93,7 @@ function setHeader(route: Route): void {
   shell.title.textContent = route.title;
   shell.title.classList.toggle("is-display", route.id === "home");
   const drill = route.parent !== undefined && route.id !== "home";
+  shell.auth.hidden = route.id === "auth";
   shell.back.hidden = !drill;
   if (drill) {
     const from = previousTitle();

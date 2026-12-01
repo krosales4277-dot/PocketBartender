@@ -4,10 +4,11 @@ import { svgIcon } from "../lib/sprite";
 import { TABS } from "../lib/routes";
 import { installState } from "../install";
 import { COPY } from "./copy";
+import { buildHeaderAccount } from "./header-account";
 
 export interface Shell {
   header: HTMLElement; back: HTMLAnchorElement; title: HTMLElement;
-  banner: HTMLElement; tabbar: HTMLElement; tabLinks: HTMLAnchorElement[];
+  auth: HTMLElement; banner: HTMLElement; tabbar: HTMLElement; tabLinks: HTMLAnchorElement[];
   toasts: HTMLElement; update: HTMLElement; announcer: HTMLElement;
 }
 
@@ -17,7 +18,8 @@ export function buildShell(): Shell {
   const back = h("a", { class: "icon-btn back-btn", href: "/", hidden: true }, svgIcon("chevron-back", "l"));
   const title = h("p", { class: "topbar-title" }, "Pocket Bartender");
   const help = h("a", { class: "icon-btn help-btn", href: "/how-it-works", "aria-label": "How it works" }, svgIcon("help", "l"));
-  const header = h("header", { class: "topbar" }, h("div", { class: "topbar-slot" }, back), title, h("div", { class: "topbar-slot" }, help));
+  const authSlot = buildHeaderAccount();
+  const header = h("header", { class: "topbar" }, h("div", { class: "topbar-slot" }, back), title, h("div", { class: "topbar-actions" }, authSlot.el, help));
   const banner = h("div", { class: "offline-banner", hidden: true }, svgIcon("cloud-off", "s"), h("p", {}, COPY.offline));
   const tabbar = h("nav", { class: "tabbar", "aria-label": "Main" });
   const tabLinks = TABS.map((t) => {
@@ -28,7 +30,7 @@ export function buildShell(): Shell {
   const update = h("div", { class: "toast", role: "status", hidden: true }, h("p", {}, ""), h("button", { type: "button", class: "toast-action", hidden: true }, ""));
   const toasts = h("div", { class: "toasts" }, update);
   const announcer = h("div", { class: "visually-hidden", role: "status", "aria-live": "polite", id: "announcer" });
-  return { header, back, title, banner, tabbar, tabLinks, toasts, update, announcer };
+  return { header, back, title, auth: authSlot.el, banner, tabbar, tabLinks, toasts, update, announcer };
 }
 
 /** Footer link row, same order on every screen (WCAG 3.2.6): How it works, Resources, Install app (hidden once installed). */

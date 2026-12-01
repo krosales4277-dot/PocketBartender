@@ -3,6 +3,7 @@
 // focus returns to the opener. One sheet at a time (AC-NAV-4). The sheet code loads on first use.
 import { h } from "../lib/dom";
 import type { AuthReason } from "../auth";
+import { announceAuthChanged } from "./header-account";
 import { OPEN_SIGN_IN_EVENT, type OpenSignInDetail } from "../shared/contracts/mount";
 
 export type SheetMode = "sign-in" | "sign-up" | "reauth";
@@ -61,6 +62,7 @@ export async function openAuthSheet(mode: SheetMode, returnFocus: () => HTMLElem
     observer.disconnect();
     sheet.destroy();
     dialog.remove();
+    if (signedIn) announceAuthChanged();
     returnFocus()?.focus();
     opts.onDone?.(signedIn);
   });

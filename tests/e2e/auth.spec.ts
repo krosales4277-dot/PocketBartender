@@ -106,7 +106,7 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
   test("Cancel closes the sheet and returns focus to the opener; modes swap in one dialog", async ({ page }) => {
     await mockSupabase(page);
     await page.goto(`${site.url}/settings`);
-    const opener = page.getByRole("button", { name: "Sign in", exact: true });
+    const opener = page.getByRole("region", { name: "Account", exact: true }).getByRole("button", { name: "Sign in", exact: true });
     await opener.click();
     const dialog = page.getByRole("dialog", { name: "Sign in" });
     await dialog.getByRole("button", { name: "Create account" }).click();
@@ -147,7 +147,7 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
   test("sign in updates Settings with the email; Sign out returns to signed out", async ({ page }) => {
     await mockSupabase(page);
     await page.goto(`${site.url}/settings`);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("region", { name: "Account", exact: true }).getByRole("button", { name: "Sign in", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Sign in" });
     await dialog.getByLabel("Email").fill(EMAIL);
     await dialog.getByLabel("Password").fill(PASSWORD);
@@ -251,7 +251,7 @@ test.describe("with sign-in configured (fake Supabase, mocked)", () => {
   test("a failed sign-in shows friendly copy, never the raw message", async ({ page }) => {
     await mockSupabase(page, { signInFails: true });
     await page.goto(`${site.url}/settings`);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("region", { name: "Account", exact: true }).getByRole("button", { name: "Sign in", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Email").fill(EMAIL);
     await dialog.getByLabel("Password").fill("wrong password");
